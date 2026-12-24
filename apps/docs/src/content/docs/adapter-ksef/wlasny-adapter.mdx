@@ -32,7 +32,7 @@ interface FetchInvoicesOpts {
   to: string           // data koncowa (ISO 8601)
   nip?: string         // filtruj po NIP kontrahenta
   pageSize?: number    // rozmiar strony
-  pageOffset?: number  // offset paginacji
+  pageOffset?: number  // numer pierwszej strony (od 0)
 }
 
 interface SendInvoiceInput {

@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- **`fetchInvoices` returned only the first page of results.** `pageOffset` in KSeF 2.0 is a page index, but the client advanced it by `pageSize`, so the second request asked for page 100 and any query matching more than `pageSize` invoices (100 by default) was silently cut short. Pages are now requested one after another. If you pass `pageOffset` yourself, pass the page number (`0`, `1`, `2`), not a record offset.
 - **Data loss in `fetchInvoices` pagination.** Previous termination condition `items.length < pageSize` broke the loop when a page was exactly `pageSize` with `hasMore: true`, silently dropping the remainder. Now only `hasMore === false` (or `isTruncated === true`) terminates.
 - **Contract alignment discrepancies** found by comparing against live production OpenAPI:
   - `contextIdentifier.type: "nip"` → `"Nip"` (PascalCase, enum strict)

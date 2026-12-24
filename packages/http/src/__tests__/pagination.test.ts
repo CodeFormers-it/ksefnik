@@ -107,4 +107,60 @@ describe('fetchInvoices pagination (hasMore semantics)', () => {
     })
     expect(invoices).toHaveLength(0)
   })
+
+  describe('pageOffset is a page index, not a record offset', () => {
+    // Serves pages the way KSeF 2.0 does: pageOffset selects the page (0 = first).
+    function mockKsefPages(totalRecords: number) {
+      const records = Array.from({ length: totalRecords }, (_, i) => ({
+        ksefNumber: `K-${i}`,
+        invoiceNumber: `FV/${i}`,
+        seller: { nip: '111' },
+        grossAmount: 10,
+      }))
+      const requestedPages: number[] = []
+      const fetchImpl = (async (input: RequestInfo | URL) => {
+        const query = new URL(String(input)).searchParams
+        const pageSize = Number(query.get('pageSize'))
+        const page = Number(query.get('pageOffset'))
+        requestedPages.push(page)
+        const end = (page + 1) * pageSize
+        return new Response(
+          JSON.stringify({
+            hasMore: end < records.length,
+            isTruncated: false,
+            invoices: records.slice(page * pageSize, end),
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }) as typeof fetch
+      return { fetchImpl, requestedPages, ksefNumbers: records.map((r) => r.ksefNumber) }
+    }
+
+    it('collects all 250 invoices from three consecutive pages', async () => {
+      const { fetchImpl, requestedPages, ksefNumbers } = mockKsefPages(250)
+      const http = new HttpClient({ baseUrl: 'https://example.test/v2', fetchImpl })
+      const { invoices, total } = await fetchInvoices(http, {
+        accessToken: 't',
+        dateFrom: '2026-01-01',
+        dateTo: '2026-01-31',
+      })
+      expect(requestedPages).toEqual([0, 1, 2])
+      expect(invoices.map((i) => i.ksefReferenceNumber)).toEqual(ksefNumbers)
+      expect(total).toBe(250)
+    })
+
+    it('continues from the page given in pageOffset', async () => {
+      const { fetchImpl, requestedPages, ksefNumbers } = mockKsefPages(250)
+      const http = new HttpClient({ baseUrl: 'https://example.test/v2', fetchImpl })
+      const { invoices } = await fetchInvoices(http, {
+        accessToken: 't',
+        dateFrom: '2026-01-01',
+        dateTo: '2026-01-31',
+        pageSize: 100,
+        pageOffset: 1,
+      })
+      expect(requestedPages).toEqual([1, 2])
+      expect(invoices.map((i) => i.ksefReferenceNumber)).toEqual(ksefNumbers.slice(100))
+    })
+  })
 })

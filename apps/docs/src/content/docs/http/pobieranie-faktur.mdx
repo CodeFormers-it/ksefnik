@@ -48,7 +48,7 @@ Klient automatycznie pobiera wszystkie strony wynikow. Mozesz kontrolowac rozmia
 | Parametr | Typ | Domyslnie | Opis |
 |----------|-----|-----------|------|
 | `pageSize` | `number` | `100` | Liczba faktur na strone |
-| `pageOffset` | `number` | `0` | Poczatkowy offset (numer strony * pageSize) |
+| `pageOffset` | `number` | `0` | Numer pierwszej pobieranej strony (0 = pierwsza strona) |
 
 ```ts
 // Nizkopoziomowe uzycie KsefHttpClient
@@ -77,7 +77,7 @@ Klient iteruje po stronach az do spelnienia jednego z warunkow:
 |---------|-------|
 | `hasMore === false` | Koniec -- wszystkie wyniki pobrane |
 | Pusta strona (0 wynikow) | Koniec -- zabezpieczenie przed nieskonczona petla |
-| `hasMore === true`, `isTruncated === false` | Nastepna strona -- zwiekszenie `pageOffset` |
+| `hasMore === true`, `isTruncated === false` | Nastepna strona -- zwiekszenie `pageOffset` o 1 |
 | `hasMore === true`, `isTruncated === true` | Blad `QUERY_TRUNCATED` -- limit 10k rekordow |
 
 ## Limit 10 000 rekordow

@@ -13,6 +13,7 @@ export interface FetchInvoicesOpts {
    */
   subjectType?: InvoiceSubjectType
   pageSize?: number
+  /** Zero-based index of the first page to fetch (not a record offset). */
   pageOffset?: number
   /**
    * When true, also fetch the full FA(2)/FA(3) XML body for each invoice via

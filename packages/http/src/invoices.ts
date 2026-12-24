@@ -25,6 +25,7 @@ export interface FetchInvoicesHttpParams {
   subjectType?: InvoiceQuerySubjectType
   dateType?: InvoiceQueryDateType
   pageSize?: number
+  /** Zero-based index of the first page to fetch (not a record offset). */
   pageOffset?: number
   concurrency?: number
   /**
@@ -143,11 +144,12 @@ export async function fetchInvoices(
   }
 
   const all: InvoiceMetadataItem[] = []
-  let currentOffset = pageOffset
+  let currentPage = pageOffset
 
   // Termination rules per KSeF 2.0 spec (/invoices/query/metadata description):
   //  - hasMore === false               → done
-  //  - hasMore === true, isTruncated=false → increment pageOffset
+  //  - hasMore === true, isTruncated=false → increment pageOffset by 1
+  //    (it is a page index, not a record offset)
   //  - hasMore === true, isTruncated=true  → hit the 10k technical limit;
   //    caller must narrow the dateRange and reset pageOffset. We surface
   //    this as a typed error so reconciliation callers can handle it.
@@ -158,7 +160,7 @@ export async function fetchInvoices(
       params.accessToken,
       body,
       pageSize,
-      currentOffset,
+      currentPage,
     )
     const items = response.invoices ?? []
     all.push(...items)
@@ -174,7 +176,7 @@ export async function fetchInvoices(
         { collected: all.length, lastDate: items.at(-1)?.invoicingDate ?? undefined },
       )
     }
-    currentOffset += pageSize
+    currentPage++
   }
 
   const mapped = all.map(mapMetadataToRaw)
