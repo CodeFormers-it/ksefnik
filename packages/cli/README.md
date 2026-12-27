@@ -1,216 +1,119 @@
-# @ksefnik/cli — KSeF CLI dla TypeScript / Node.js (z MCP serverem dla Claude)
+# @ksefnik/cli
 
-**Wiersz poleceń do Krajowego Systemu e-Faktur (KSeF 2.0)** — pobieranie faktur, import wyciągów bankowych (MT940, mBank, ING, PKO BP, Santander), reconcyliacja faktur z przelewami, walidacja przed wysyłką i uruchamianie serwera **Model Context Protocol** dla Claude Desktop i Cursora. Część [Ksefnika](https://ksefnik.pl/) — otwartego **KSeF SDK w TypeScript / Node.js**. Jeden komfortowy binarny interfejs dla developerów, zespołów fintech, automatyzacji w CI / cron i agentów AI.
+Program `ksefnik`, część [Ksefnika](https://ksefnik.pl/). Pobiera faktury z KSeF, czyta wyciągi
+bankowe i pokazuje w terminalu, czego brakuje do zamknięcia miesiąca.
 
-Znany również jako: *KSeF CLI*, *ksef command line*, *e-faktura CLI*, *Polish e-Invoice CLI*, *KSeF MCP launcher*. [Dokumentacja CLI →](https://docs.ksefnik.pl/cli/przeglad/)
-
-```bash
-npx @ksefnik/cli --help
-```
+Dokumentacja: [docs.ksefnik.pl](https://docs.ksefnik.pl/)
 
 ## Instalacja
 
 ```bash
-# globalnie
 npm install -g @ksefnik/cli
-
-# albo jednorazowo, bez instalacji
-npx @ksefnik/cli <komenda>
+ksefnik --help
 ```
 
-Wymaga **Node.js 22+**.
+Wymagany Node.js 22.12 lub nowszy. Bez instalacji: `npx @ksefnik/cli --help`.
 
-## Konfiguracja
-
-CLI czyta parametry z trzech miejsc (priorytet od najwyższego):
-
-1. **flagi** na linii komend — `--nip`, `--env`, `--token`, `--public-key`
-2. **zmienne środowiskowe** — `KSEF_NIP`, `KSEF_TOKEN`, `KSEFNIK_ENV`, `KSEFNIK_ADAPTER`, `KSEF_PUBLIC_KEY_PATH`
-3. **plik `.env`** w bieżącym katalogu (przez `--env-file`)
-
-Rekomendowane — `.env` w katalogu projektu:
+## Pierwsze użycie
 
 ```bash
-# .env
-KSEF_NIP=7010002137
-KSEF_TOKEN=twój-token-z-portalu-MF
-KSEFNIK_ENV=production        # production | demo | test
-KSEFNIK_ADAPTER=http          # http (produkcja) | simulator (testy)
-KSEF_PUBLIC_KEY_PATH=./mf-public.pem
+mkdir -p ~/.ksefnik && chmod 700 ~/.ksefnik
+(umask 077 && cat > ~/.ksefnik/token)   # wklej token, Enter, Ctrl+D
+
+export KSEF_NIP=5213456784 KSEF_ENV=production KSEF_TOKEN_FILE=~/.ksefnik/token
+export KSEFNIK_DB=~/ksiegowosc/firma.sqlite   # katalog musi istnieć
+
+ksefnik month 2027-01 --bank wyciagi/*.sta
 ```
 
-**Środowiska KSeF**:
+`month` pobiera sprzedaż i koszty z danego miesiąca oraz z miesięcy sąsiednich, bo faktury często
+opłaca się później. Potem pokazuje płatności bez faktury, nieopłacone faktury, dni bez wyciągu
+i przelewy bez numeru KSeF.
 
-| `--env` | Bazowy URL |
-|---|---|
-| `production` | `https://api.ksef.mf.gov.pl/v2` |
-| `demo` | `https://api-demo.ksef.mf.gov.pl/v2` |
-| `test` | `https://api-test.ksef.mf.gov.pl/v2` |
+## Polecenia
 
-Domyślnie `test` — czyli CLI z nieskonfigurowanym środowiskiem **nie wyśle Ci nic przypadkiem na produkcję**. Żeby ruszyć produkcję, musisz świadomie ustawić `KSEFNIK_ENV=production`.
+| Polecenie | Co robi |
+| --- | --- |
+| `month <RRRR-MM>` | Raport miesiąca. `--bank <pliki...>` wczytuje wyciągi, `--offline` korzysta tylko z bazy |
+| `fetch --from <data> --to <data>` | Pobiera faktury kosztowe, z `--subject sales` sprzedażowe |
+| `bank <pliki...>` | Pokazuje zawartość wyciągów MT940, CAMT.052, CAMT.053 i CSV |
+| `reconcile --from <data> --to <data> --bank <pliki...>` | Dopasowuje faktury z okresu do operacji |
+| `pay <numery KSeF...>` | Tworzy plik przelewów za faktury kosztowe, do podpisania w banku |
+| `validate <pliki...>` | Sprawdza pliki XML FA(2) i FA(3) 20 regułami |
+| `send <plik>` | Pokazuje fakturę FA(3), pyta o zgodę i wysyła. `--yes` pomija pytanie |
+| `upo <numer KSeF> --session <sesja> --out <plik>` | Zapisuje UPO wysłanej faktury |
+| `approval set-pin` | Ustawia PIN do zgody na wysyłkę, o którą prosi agent AI |
+| `stop` | Blokuje wysyłkę we wszystkich procesach Ksefnika na tym koncie |
+| `resume` | Odblokowuje wysyłkę. Pyta o PIN, jeśli jest ustawiony |
+| `mcp` | Uruchamia serwer MCP, tak samo jak pakiet [`@ksefnik/mcp`](../mcp) |
 
-## Komendy
+`fetch` z opcją `--save-dir <katalog>` zapisuje XML, a z dodatkowym `--pdf` także PDF.
+`month`, `fetch`, `bank` i `reconcile` mają opcję `--format table` (domyślnie) lub `--format json`.
 
-### `ksefnik fetch` — pobierz faktury z KSeF
+`bank`, `validate`, `stop`, `resume` i `approval` działają bez NIP-u i logowania. Pozostałe
+polecenia potrzebują NIP-u i tokena lub certyfikatu, także `month --offline`.
+
+## Opcje ogólne
+
+Podaje się je przed poleceniem. Mają pierwszeństwo przed zmiennymi środowiskowymi.
+
+| Opcja | Zmienna | Znaczenie |
+| --- | --- | --- |
+| `--nip <nip>` | `KSEF_NIP` | NIP firmy |
+| `--env <środowisko>` | `KSEF_ENV` | `production`, `demo` albo `test` (domyślnie `test`) |
+| `--token-file <plik>` | `KSEF_TOKEN_FILE` | Plik z tokenem o uprawnieniach `600` |
+| `--db <plik>` | `KSEFNIK_DB` | Baza SQLite. Bez niej dane znikają po zakończeniu polecenia |
+| `--simulator` | `KSEF_SIMULATOR=1` | Pusta atrapa zamiast KSeF |
+
+Tokena nie da się podać jako opcji, bo zostałby w historii terminala. Można go podać w zmiennej
+`KSEF_TOKEN`. Logowanie certyfikatem włączają `KSEF_CERT_FILE` i `KSEF_CERT_KEY_FILE`, a hasło do
+klucza podaje plik z `KSEF_CERT_KEY_PASSWORD_FILE`.
+
+## Plik przelewów
 
 ```bash
-ksefnik fetch --from 2026-03-01 --to 2026-03-31 --format table
+ksefnik pay 1234563218-20270105-0A1B2C3D4E5F-50 \
+  --from-account 61109010140000071219812874 --sender "Moja Firma Sp. z o.o." \
+  --date 2027-01-15 --out przelewy.pli
 ```
 
-| Flaga | Opis |
-|---|---|
-| `--from <date>` | Data początkowa (`YYYY-MM-DD`), wymagane |
-| `--to <date>` | Data końcowa (`YYYY-MM-DD`), wymagane |
-| `--format <fmt>` | `json` (default) albo `table` |
+Faktury muszą być w bazie `--db`, więc najpierw użyj `month` lub `fetch`. Plik w formacie MultiCash
+PLI (Elixir-0) musi mieć końcówkę `.pli` lub `.txt`. Kodowanie zmienia
+`--encoding windows-1250` (domyślnie `cp852`).
 
-Pod spodem woła `ksef.invoices.fetch()` z `@ksefnik/core` przez adapter HTTP. Obsługuje retry, 429, refresh tokenów, cache klucza publicznego MF.
+Polecenie sprawdza rachunki na białej liście podatników VAT. Plik nie powstanie, gdy choć jedna
+faktura budzi wątpliwości, na przykład wygląda na opłaconą albo została skorygowana. Dwie odmowy
+możesz świadomie pominąć, podając numery KSeF:
 
-### `ksefnik bank import <plik>` — zaimportuj wyciąg bankowy
+- `--accept-unlisted <numery...>`: rachunku nie ma na białej liście,
+- `--again <numery...>`: faktura jest już we wcześniejszym pliku.
+
+Numery faktur do zapłaty podaj przed tymi opcjami.
+
+## Przykłady
 
 ```bash
-ksefnik bank import ./wyciag.mt940
-ksefnik bank import ./export-mbank.csv --format table
+# Faktury kosztowe z grudnia jako XML i PDF
+ksefnik fetch --from 2026-12-01 --to 2026-12-31 --save-dir faktury/12.2026 --pdf
+
+# Sam wyciąg, bez KSeF
+ksefnik bank wyciag.sta
+
+# Raport do dalszego przetwarzania
+ksefnik month 2026-12 --bank wyciag.sta --format json > raport.json
+
+# Sprawdzenie i wysłanie faktury na środowisko testowe
+ksefnik validate faktura.xml
+ksefnik --env test send faktura.xml
 ```
 
-Auto-detekcja formatu: **MT940**, **mBank CSV**, **ING CSV**, **PKO BP CSV**, **Santander CSV**. Wypisuje liczbę wczytanych transakcji i zrzuca je w wybranym formacie. Kwoty są normalizowane do groszy (int) — jeżeli widzisz `123.45`, to jest to `12345` groszy pod spodem.
+`send` wypisuje `ksefReference` i `sessionReference`. Zachowaj oba, bo są potrzebne do `upo`.
+Faktury wysłanej do KSeF nie da się usunąć, można ją tylko skorygować.
 
-### `ksefnik reconcile --bank <plik>` — odpal reconcyliację
-
-```bash
-ksefnik reconcile --bank ./wyciag.mt940 --format table
-```
-
-Uruchamia 6-stopniowy pipeline z `@ksefnik/core`:
-
-1. referencja KSeF w tytule przelewu
-2. NIP + dokładna kwota
-3. numer faktury w tytule
-4. fuzzy matching nazwy kontrahenta
-5. płatności częściowe
-6. proximity (NIP + kwota ±tolerancja + data ±N dni)
-
-Na wyjściu dostajesz pełny raport: dopasowane (z `score` i `strategy`), niedopasowane faktury, niedopasowane przelewy, średnią pewność. W `--format table` od razu czytelnie w terminalu, w `--format json` gotowe do wpięcia w pipeline w CI / GitHub Actions / cron.
-
-### `ksefnik validate <plik>` — zwaliduj fakturę(y) przed wysłaniem
-
-```bash
-ksefnik validate ./faktura.json
-ksefnik validate ./faktury.json --format table
-```
-
-Wczytuje pojedynczą fakturę albo tablicę faktur z pliku JSON, odpala **wszystkie** reguły walidacji z `@ksefnik/core` i raportuje. Każdy błąd ma kod, severity i human-readable message po polsku — nadaje się bezpośrednio do wyświetlenia użytkownikowi. Do użycia jako pre-send gate przed `ksefnik send`.
-
-Testowane reguły obejmują m.in.: format NIP (sprzedawca + nabywca), poprawność waluty (ISO 4217), dodatnie kwoty, spójność netto+VAT=brutto, kolejność dat, poprawne stawki VAT (PL: 0/5/8/23/zw/np/oo), duplikaty, długość opisów, format numeru faktury.
-
-### `ksefnik send <plik.xml>` — wyślij fakturę do KSeF
-
-```bash
-ksefnik send ./faktura.xml
-```
-
-> **MVP**: `sendInvoice` w `@ksefnik/http` jest w tym momencie stubem. Komenda wywoła adapter, ale na realny KSeF wrzuci rzut `"not implemented"`. W pełnym asynchronicznym flow (`POST /invoices/exports` + polling + UPO) wejdzie w v0.1.
-
-### `ksefnik mcp` — uruchom serwer MCP dla Claude
-
-> Pelna konfiguracja MCP: [docs.ksefnik.pl/mcp/konfiguracja](https://docs.ksefnik.pl/mcp/konfiguracja/)
-
-```bash
-ksefnik mcp
-```
-
-To jest ta komenda, której używa Twoja konfiguracja Claude Desktop w `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "ksefnik": {
-      "command": "npx",
-      "args": ["-y", "@ksefnik/cli", "mcp"],
-      "env": {
-        "KSEF_NIP": "7010002137",
-        "KSEF_TOKEN": "...",
-        "KSEFNIK_ENV": "production",
-        "KSEF_PUBLIC_KEY_PATH": "/abs/path/do/mf-public.pem"
-      }
-    }
-  }
-}
-```
-
-Serwer używa `StdioServerTransport` z oficjalnego `@modelcontextprotocol/sdk` i wystawia 9 narzędzi (sync-invoices, query-invoices, import-bank, reconcile, get-unmatched, confirm-match, validate-invoice, send-invoice, get-upo). Szczegóły w [`@ksefnik/mcp`](../mcp).
-
-## Flagi globalne
-
-Wszystkie komendy akceptują flagi globalne programu:
-
-| Flaga | Opis |
-|---|---|
-| `--nip <nip>` | NIP firmy (nadpisuje `KSEF_NIP`) |
-| `--env <env>` | `production` / `demo` / `test` (nadpisuje `KSEFNIK_ENV`) |
-| `--token <token>` | Token KSeF (nadpisuje `KSEF_TOKEN`) |
-| `--adapter <kind>` | `http` (default) / `simulator` (offline, do testów) |
-| `--public-key <pathOrPem>` | Ścieżka do PEM klucza publicznego MF albo PEM inline |
-| `--debug` | Rozszerzone logi (m.in. żądania HTTP, retry, stan sesji) |
-
-## Scenariusze użycia
-
-### Codzienna reconcyliacja w cronie
-
-```bash
-#!/usr/bin/env bash
-set -euo pipefail
-
-export KSEF_NIP=7010002137
-export KSEF_TOKEN="$(op read 'op://vault/ksef/token')"   # np. 1Password CLI
-export KSEFNIK_ENV=production
-export KSEF_PUBLIC_KEY_PATH=/etc/ksefnik/mf-public.pem
-
-# 1. Pobierz wczorajsze faktury kosztowe
-ksefnik fetch --from "$(date -v-1d +%F)" --to "$(date -v-1d +%F)" > /tmp/invoices.json
-
-# 2. Ściągnij wyciąg z bankiera (np. przez ich API albo scp)
-# ...
-
-# 3. Reconcyliacja
-ksefnik reconcile --bank /tmp/wyciag.mt940 --format json > /tmp/report.json
-
-# 4. Wyślij raport na Slack, do Linear, do bazy, gdziekolwiek
-```
-
-### CI pipeline — walidacja faktur przed wysłaniem
-
-```yaml
-# .github/workflows/validate.yml
-- run: npx @ksefnik/cli validate ./invoices/*.json --format json
-```
-
-### Testowanie offline z simulatorem
-
-```bash
-KSEFNIK_ADAPTER=simulator ksefnik fetch --from 2026-03-01 --to 2026-03-31
-```
-
-Zero requestów do produkcji, zero potrzeby tokenu — pipeline wciąż ten sam.
-
-## Kompilacja do standalone binary
-
-Dla dystrybucji bez `node_modules`:
-
-```bash
-pnpm --filter @ksefnik/cli build
-bun build --compile ./apps/build/dist/main.js --outfile ksefnik
-./ksefnik --help
-```
-
-Efekt: pojedynczy plik wykonywalny, bez potrzeby instalowania Node.js na maszynie docelowej. Przydaje się, kiedy wrzucasz Ksefnika do firmowego image'u Dockerowego albo do niestandardowego środowiska, gdzie nie chcesz ciągnąć npm.
-
-## Powiązane pakiety
-
-- [`@ksefnik/core`](../core) — silnik, który CLI opakowuje
-- [`@ksefnik/http`](../http) — produkcyjny adapter HTTP
-- [`@ksefnik/simulator`](../simulator) — mock do trybu offline
-- [`@ksefnik/mcp`](../mcp) — serwer MCP uruchamiany komendą `ksefnik mcp`
+Błąd kończy program kodem 1. Tak samo `validate`, gdy faktura ma błędy, i `upo`, gdy
+poświadczenia jeszcze nie ma.
 
 ## Licencja
 
-MIT. Część monorepo [ksefnik](../../README.md). Ksefnik jest rozwijany przez [CodeFormers.it](https://codeformers.it/) — budujemy integracje KSeF, automatyzacje w n8n, dedykowane CLI-boty i narzędzia backoffice w TypeScript. Jeżeli Twój zespół potrzebuje CLI skrojonego pod Twój workflow księgowy (np. własne komendy eksportu do ERP, własny format wyciągu, integracja z Twoim systemem magazynowym) — [napisz do nas](https://codeformers.it/).
+MIT. Część projektu [Ksefnik](https://github.com/CodeFormers-it/ksefnik), który prowadzi
+[CodeFormers.it](https://codeformers.it/).

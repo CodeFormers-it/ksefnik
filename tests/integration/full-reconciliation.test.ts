@@ -1,105 +1,69 @@
-import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
 import { createKsefnik } from '@ksefnik/core'
-import { createKsefSimulator } from '@ksefnik/simulator'
+import { invoiceIdFromKsefNumber } from '@ksefnik/shared'
 import type { Invoice } from '@ksefnik/shared'
+import { createKsefSimulator } from '@ksefnik/simulator'
 
-const fixturesDir = join(import.meta.dirname, '../fixtures')
+const fixture = (name: string): Buffer =>
+  readFileSync(join(import.meta.dirname, '../fixtures', name))
 
-function makeInvoices(): Invoice[] {
-  const now = '2026-03-01T10:00:00Z'
-  return [
-    // Match by exact NIP + amount (in mBank fixture)
-    {
-      id: 'inv-001', invoiceNumber: 'FV/2026/03/001', sellerNIP: '5213456784',
-      grossAmount: 123000, currency: 'PLN', issueDate: '2026-03-01', createdAt: now,
-      sellerName: 'TECHSOLUTIONS SP Z OO',
-    },
-    // Match by invoice ref in description
-    {
-      id: 'inv-002', invoiceNumber: 'FV/2026/02/015', sellerNIP: '6781234567',
-      grossAmount: 450000, currency: 'PLN', issueDate: '2026-02-15', createdAt: now,
-      sellerName: 'DIGITAL MEDIA GROUP SA',
-    },
-    // Match by amount + NIP (incoming)
-    {
-      id: 'inv-003', invoiceNumber: 'FV/2026/03/002', sellerNIP: '5261003187',
-      grossAmount: 1500000, currency: 'PLN', issueDate: '2026-03-03', createdAt: now,
-      sellerName: 'BUDIMEX SA',
-    },
-    // Match by amount + NIP
-    {
-      id: 'inv-004', invoiceNumber: 'FV/2026/03/003', sellerNIP: '8971234561',
-      grossAmount: 780000, currency: 'PLN', issueDate: '2026-03-10', createdAt: now,
-      sellerName: 'CLOUDWARE SP Z OO',
-    },
-    // Unmatched invoice (no matching transaction)
-    {
-      id: 'inv-005', invoiceNumber: 'FV/2026/03/999', sellerNIP: '5213456784',
-      grossAmount: 9999999, currency: 'PLN', issueDate: '2026-03-20', createdAt: now,
-    },
-  ]
+const OWN = '5213456784'
+const OAK_KSEF = '7000000015-20270105-0A1B2C3D4E5F-B2'
+const FOX_KSEF = '7000000127-20270108-1122334455AA-51'
+const SALE_KSEF = '5213456784-20270110-ABCDEF012345-E9'
+
+function invoice(ksefReference: string, overrides: Partial<Invoice>): Invoice {
+  return {
+    id: invoiceIdFromKsefNumber(ksefReference),
+    invoiceNumber: 'FV/1',
+    sellerNIP: ksefReference.slice(0, 10),
+    buyerNIP: OWN,
+    grossAmount: 0,
+    currency: 'PLN',
+    issueDate: '2027-01-05',
+    ksefReference,
+    createdAt: '2027-01-05T10:00:00Z',
+    ...overrides,
+  }
 }
 
-describe('Full reconciliation E2E', () => {
-  it('reconciles simulator invoices with bank fixture', async () => {
-    const invoices = makeInvoices()
+const invoices: Invoice[] = [
+  invoice(OAK_KSEF, { invoiceNumber: 'ZD/17/2027', grossAmount: 123000 }),
+  invoice(FOX_KSEF, { invoiceNumber: 'RL-3', grossAmount: 49200 }),
+  invoice(SALE_KSEF, {
+    invoiceNumber: 'FV/1/01/2027',
+    buyerNIP: '7000000239',
+    buyerName: 'Jezioro Sp. z o.o.',
+    grossAmount: 250000,
+  }),
+  // Same amount as the card payment in the statement, but another seller.
+  invoice('7000000340-20270105-AAAAAAAAAAAA-00', {
+    invoiceNumber: 'M/9',
+    sellerName: 'Młyn Wodny Sp. z o.o.',
+    grossAmount: 8999,
+  }),
+]
+
+describe('from KSeF and a bank file to a reconciled month', () => {
+  it('matches an ING statement in CP852 and never duplicates on a second import', async () => {
     const { adapter } = createKsefSimulator({ scenario: 'happy-path', invoices })
+    const ksef = createKsefnik({ config: { nip: OWN, environment: 'test' }, adapter })
+    await ksef.invoices.fetch({ from: '2027-01-01', to: '2027-01-31' })
 
-    const ksef = createKsefnik({
-      config: { nip: '5213456784', environment: 'test' },
-      adapter,
-    })
+    const statement = fixture('mt940/ing-cp852.sta')
+    await ksef.bank.import(statement)
+    await ksef.bank.import(statement)
+    const transactions = await ksef.bank.list()
+    expect(transactions).toHaveLength(8)
 
-    // Fetch invoices from simulator
-    const fetched = await ksef.invoices.fetch({ from: '2026-01-01', to: '2026-12-31' })
-    expect(fetched.length).toBe(5)
-
-    // Import bank statement
-    const bankContent = readFileSync(join(fixturesDir, 'csv/mbank-sample.csv'), 'utf-8')
-    const transactions = await ksef.bank.importFromString(bankContent)
-    expect(transactions.length).toBe(5)
-
-    // Run reconciliation
-    const storedInvoices = await ksef.invoices.list()
-    const storedTxs = await ksef.bank.list()
-    const report = await ksef.reconciliation.run(storedInvoices, storedTxs)
-
-    // Verify
-    expect(report.summary.totalInvoices).toBe(5)
-    expect(report.summary.totalTransactions).toBe(5)
-    expect(report.matched.length).toBeGreaterThanOrEqual(3)
-    expect(report.summary.unmatchedInvoiceCount).toBeGreaterThanOrEqual(1)
-    expect(report.summary.averageConfidence).toBeGreaterThan(0)
-    expect(report.durationMs).toBeGreaterThanOrEqual(0)
-
-    // Pass breakdown should have entries
-    const passNames = Object.keys(report.summary.passBreakdown)
-    expect(passNames.length).toBeGreaterThan(0)
-
-    // Save and retrieve report
-    await ksef.storage.saveReport(report)
-    const retrieved = await ksef.storage.getReport(report.id)
-    expect(retrieved).not.toBeNull()
-    expect(retrieved!.summary.matchedCount).toBe(report.summary.matchedCount)
-  })
-
-  it('validates invoices before reconciliation', () => {
-    const ksef = createKsefnik({
-      config: { nip: '5213456784', environment: 'test' },
-    })
-
-    const invoices = makeInvoices()
-    const reports = ksef.validation.validate(invoices)
-
-    expect(reports).toHaveLength(5)
-    // All should pass basic validation (they have required fields)
-    for (const report of reports) {
-      const errors = report.results.filter((r) => !r.valid)
-      // Only NIP format errors are expected for non-standard NIPs
-      const criticalErrors = errors.filter((e) => !e.rule.includes('nip'))
-      expect(criticalErrors).toHaveLength(0)
-    }
+    const report = await ksef.reconciliation.run(await ksef.invoices.list(), transactions)
+    const matched = new Map(report.matched.map((match) => [match.invoiceId, match]))
+    expect(matched.get(invoices[0]!.id)).toMatchObject({ passName: 'ksef-ref', confidence: 99 })
+    expect(matched.get(invoices[1]!.id)).toMatchObject({ passName: 'ksef-ref', confidence: 99 })
+    expect(matched.get(invoices[2]!.id)).toMatchObject({ passName: 'exact', confidence: 95 })
+    expect(report.unmatchedInvoices.map((left) => left.invoiceNumber)).toEqual(['M/9'])
+    expect(report.unmatchedTransactions).toHaveLength(5)
   })
 })

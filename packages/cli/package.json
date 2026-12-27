@@ -1,7 +1,7 @@
 {
   "name": "@ksefnik/cli",
   "version": "0.5.0",
-  "description": "Command-line interface for Ksefnik — fetch KSeF invoices, reconcile with bank statements, run MCP server",
+  "description": "Command line for Polish e-invoices (KSeF) and bank statements: month closing report, invoice download, sending and an MCP server",
   "license": "MIT",
   "author": "CodeFormers",
   "homepage": "https://ksefnik.pl",
@@ -15,7 +15,6 @@
     "ksefnik",
     "ksef-cli",
     "ksef-sdk",
-    "ksef-api",
     "ksef-2",
     "ksef-mcp",
     "e-invoice",
@@ -25,14 +24,12 @@
     "poland",
     "polish",
     "krajowy-system-e-faktur",
-    "ministry-of-finance",
     "invoice",
     "typescript",
     "nodejs",
     "sdk",
     "cli",
     "command-line",
-    "binary",
     "reconciliation",
     "bank-statement",
     "mt940",
@@ -43,11 +40,16 @@
     "mcp",
     "mcp-server",
     "claude",
-    "ai-agent"
+    "ai-agent",
+    "camt",
+    "accounting"
   ],
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "bin": {
-    "ksefnik": "./dist/main.js"
+    "ksefnik": "./dist/bin.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -73,16 +75,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ksefnik/shared": "workspace:^",
+    "@clack/prompts": "^1.9.0",
     "@ksefnik/core": "workspace:^",
-    "@ksefnik/http": "workspace:^",
-    "@ksefnik/simulator": "workspace:^",
     "@ksefnik/mcp": "workspace:^",
-    "@modelcontextprotocol/sdk": "^1.12",
-    "commander": "^13.1",
-    "@clack/prompts": "^0.10"
+    "@ksefnik/shared": "workspace:^",
+    "commander": "^15.1.0"
   },
   "devDependencies": {
-    "typescript": "^5.7"
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
   }
 }

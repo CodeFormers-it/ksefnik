@@ -1,7 +1,7 @@
 {
   "name": "@ksefnik/mcp",
   "version": "0.5.0",
-  "description": "Model Context Protocol server for Ksefnik — exposes KSeF reconciliation tools to Claude, Cursor and other MCP clients",
+  "description": "MCP server for Polish e-invoices (KSeF) and bank statements: month closing report, payment files, sending only with the approval of the owner",
   "license": "MIT",
   "author": "CodeFormers",
   "homepage": "https://ksefnik.pl",
@@ -32,19 +32,22 @@
     "mcp",
     "mcp-server",
     "model-context-protocol",
-    "anthropic",
     "claude",
     "claude-desktop",
     "cursor",
     "ai-agent",
     "ai-agents",
     "llm-tools",
-    "llm",
-    "ai",
-    "agent",
-    "fintech"
+    "fintech",
+    "bank-statement",
+    "reconciliation",
+    "mt940",
+    "accounting"
   ],
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "bin": {
     "ksefnik-mcp": "./dist/bin.js"
   },
@@ -72,14 +75,16 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ksefnik/shared": "workspace:^",
     "@ksefnik/core": "workspace:^",
     "@ksefnik/http": "workspace:^",
+    "@ksefnik/shared": "workspace:^",
     "@ksefnik/simulator": "workspace:^",
-    "@modelcontextprotocol/sdk": "^1.12",
-    "zod": "^3.24"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "ksef-pdf-generator": "^1.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "typescript": "^5.7"
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
   }
 }

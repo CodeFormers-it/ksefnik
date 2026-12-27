@@ -1,106 +1,135 @@
-# @ksefnik/http — KSeF 2.0 Research Notes (H00)
+# @ksefnik/http - jak klient rozmawia z KSeF 2.0
 
-> Źródła prawdy: https://github.com/CIRFMF/ksef-docs (pobrane 2026-04-11)
-> OpenAPI: https://github.com/CIRFMF/ksef-docs/blob/main/open-api.json
+Źródła: kontrakt produkcyjny [openapi.json](https://api.ksef.mf.gov.pl/docs/v2/openapi.json)
+(2.11.1) i dokumentacja [CIRFMF/ksef-api](https://github.com/CIRFMF/ksef-api). Zachowania
+oznaczone **(TEST)** nie wynikają wprost z dokumentacji - sprawdzono je na `api-test.ksef.mf.gov.pl`.
 
-## H00.1 — Źródła
+## Środowiska
 
-| Plik docs | Zawartość |
-|---|---|
-| `uwierzytelnianie.md` | Flow uwierzytelniania (XAdES + KSeF Token) |
-| `auth/sesje.md` | Lifecycle sesji (list, revoke) |
-| `pobieranie-faktur/pobieranie-faktur.md` | Sync query + async export |
-| `pobieranie-faktur/przyrostowe-pobieranie-faktur.md` | Incremental download |
-| `srodowiska.md` | Base URLs (test/demo/prod) |
-| `limity/limity-api.md` | Rate limits per endpoint |
-| `open-api.json` | Pełna spec OpenAPI 3 |
+| Środowisko   | Adres                                | Uwagi                                      |
+| ------------ | ------------------------------------ | ------------------------------------------ |
+| `production` | `https://api.ksef.mf.gov.pl/v2`      | FA (3)                                     |
+| `demo`       | `https://api-demo.ksef.mf.gov.pl/v2` | FA (3)                                     |
+| `test`       | `https://api-test.ksef.mf.gov.pl/v2` | FA (3) i FA (2), certyfikaty samopodpisane |
 
-## H00.2 — Auth decision: **Scenariusz C (hybrydowy)**
+## Logowanie
 
-KSeF 2.0 **NIE** jest prostym Bearer (A) ani pełnym challenge+AES-GCM (B) jak KSeF 1.0.
+1. `POST /auth/challenge`
+2. Token KSeF: `POST /auth/ksef-token` z `RSA-OAEP(SHA-256, "{token}|{timestampMs}")` i `publicKeyId`.
+   Certyfikat KSeF typu 1: `POST /auth/xades-signature` z podpisanym `AuthTokenRequest`.
+3. `GET /auth/rev2/{referenceNumber}` aż do kodu 200. Kody 4xx i 5xx (np. 450 "Token poza okresem
+   ważności", 460 "Certyfikat odwołany") kończą się błędem `KsefAuthError` z opisem z KSeF.
+4. `POST /auth/token/redeem` - działa raz na logowanie, więc zerwane logowanie zaczyna się od nowa.
+5. `POST /auth/token/refresh` - minutę przed końcem access tokena albo po odpowiedzi 401. Jedno
+   odświeżenie obsługuje wszystkie równoległe wywołania.
 
-Zamiast tego:
+`KsefSessionState.token` to uchwyt sesji w pamięci klienta. Nie zawiera sekretów i nie działa
+w innej instancji. `expiresAt` to ważność refresh tokena.
 
-1. `POST /auth/challenge` → `{ challenge, timestamp }`
-2. Klient lokalnie liczy: `encryptedToken = base64( RSA-OAEP-SHA256( publicKeyMF, "${ksefToken}|${timestamp}" ) )`
-3. `POST /auth/ksef-token` → `{ authenticationToken, referenceNumber }` (temp JWT)
-4. Opcjonalny polling `GET /auth/{referenceNumber}` (dla production z OCSP)
-5. `POST /auth/token/redeem` (header `Authorization: Bearer <authenticationToken>`) → `{ accessToken, refreshToken }`
-6. **Wszystkie kolejne requesty**: `Authorization: Bearer <accessToken>`
-7. Przed wygaśnięciem `accessToken` (~15 min): `POST /auth/token/refresh` z `Authorization: Bearer <refreshToken>`
+Podpis: XAdES-BES otaczany (enveloped), exclusive C14N, SHA-256, RSA >= 2048 bitów (PKCS#1 v1.5)
+albo EC P-256 (`R || S`). `SigningTime` pochodzi z challenge, nie z lokalnego zegara.
 
-### Crypto wymaganie
+## Klucze publiczne
 
-- **TYLKO RSA-OAEP SHA-256**, bez AES-GCM (spec ksefnika był overshoot wrt KSeF 1.0).
-- `node:crypto` `webcrypto.subtle` wystarczy. Zero deps.
-- Klucz publiczny MF dostarczany w `KsefHttpClientOptions.publicKeyPem` (opcja) lub fetchowany z endpointu — **DO POTWIERDZENIA w kolejnej iteracji**. Na razie wymagany od usera albo z fallbackiem na znany PEM dla test env (TBD).
+`GET /security/public-key-certificates`: z ważnych kluczy wybierany jest ten o najpóźniejszym
+`validFrom`, osobno dla tokenów i kluczy symetrycznych. Po błędzie `21470` klient raz pobiera klucze
+ponownie i powtarza żądanie. `publicKeyPem` przypina klucz tylko dla tokenów i wyłącza dla nich
+obsługę rotacji.
 
-### Konsekwencje dla planu
+## Limity
 
-- H03 **potrzebny**, ale tylko `rsaOaepEncrypt`. AES-GCM skipujemy.
-- H04.2 realizuje flow challenge → ksef-token → redeem + refresh.
+KSeF liczy żądania w oknach przesuwnych dla pary kontekst + adres IP. Klient pilnuje tych samych
+okien dla swojej instancji, dlatego na jedną firmę powinna przypadać jedna instancja.
 
-## H00.3 — Mapowanie endpointów
+| Żądanie                                    | Grupa                 | /s  | /min | /h   |
+| ------------------------------------------ | --------------------- | --- | ---- | ---- |
+| `POST /invoices/query/metadata`            | `invoiceMetadata`     | 8   | 16   | 20   |
+| `POST /invoices/exports`                   | `invoiceExport`       | 8   | 16   | 20   |
+| `GET /invoices/exports/{ref}`              | `invoiceExportStatus` | 10  | 60   | 600  |
+| `GET /invoices/ksef/{numer}`               | `invoiceDownload`     | 8   | 16   | 64   |
+| `POST /sessions/online`                    | `onlineSession`       | 10  | 30   | 120  |
+| `POST /sessions/online/{ref}/invoices`     | `invoiceSend`         | 10  | 30   | 180  |
+| `POST /sessions/online/{ref}/close`        | `onlineSessionClose`  | 20  | 60   | 240  |
+| `GET /sessions/{ref}/invoices/{ref}`       | `invoiceStatus`       | 30  | 120  | 1200 |
+| `GET /sessions/{ref}/invoices`             | `sessionInvoiceList`  | 10  | 20   | 200  |
+| `GET /sessions/{ref}/invoices/ksef/../upo` | `sessionMisc`         | 10  | 120  | 1200 |
+| `/auth/*`, klucze publiczne                | `anonymous`           | 60  | -    | -    |
+| pozostałe                                  | `other`               | 10  | 30   | 120  |
 
-Base path (z OpenAPI `servers[0].url`): `/v2`. Pełne URLe:
+- Na wolne miejsce klient czeka najwyżej `retry.maxRetryAfterMs` (domyślnie 60 s, czyli dość na
+  każdy limit minutowy). Dłuższe czekanie kończy się od razu błędem `KsefRateLimitError`
+  z `retryAfter` w sekundach. Tak samo traktowany jest nagłówek `Retry-After`.
+- Powtarzane są pojedyncze żądania, nigdy cała paginacja.
+- Kontekst z podniesionymi limitami: opcja `rateLimits`, wartości z `GET /rate-limits`.
 
-| Environment | Base URL |
-|---|---|
-| production | `https://api.ksef.mf.gov.pl/v2` |
-| demo       | `https://api-demo.ksef.mf.gov.pl/v2` |
-| test       | `https://api-test.ksef.mf.gov.pl/v2` |
+## Pobieranie faktur
 
-Ścieżki (względem base URL):
+- Same daty oznaczają całe dni w Polsce, także w dniach zmiany czasu. Wartości z godziną
+  i offsetem przechodzą bez zmian, godzina bez offsetu jest błędem.
+- Oba końce zakresu są domknięte, a dla `dateType: 'Issue'` KSeF porównuje same daty **(TEST)**.
+- KSeF przyjmuje dokładnie 100 dni i odrzuca milisekundę więcej **(TEST)**. Dłuższy zakres jest
+  dzielony na okna ze wspólną granicą, a powtórzenia usuwa numer KSeF.
+- Ucięty wynik (`isTruncated`, 10 000 rekordów) jest kontynuowany od daty ostatniego rekordu,
+  zaokrąglonej w dół do milisekund: KSeF podaje ten sam czas raz z dokładnością do 1 µs, raz do
+  100 ns **(TEST)**. Gdy jedna data ma więcej faktur, niż KSeF zwraca, wynikiem jest błąd
+  `QUERY_TRUNCATED`, a nie niepełna lista.
+- `vatAmount` w metadanych jest zawsze w PLN, `netAmount` i `grossAmount` w walucie faktury.
+- Metadane mają po 250 rekordów na stronę, więc limit 20 żądań na godzinę wystarcza na 5000 faktur.
+  Eksport mieści 10 000 faktur w jednym żądaniu.
 
-| Operacja | Method | Ścieżka |
-|---|---|---|
-| Challenge | POST | `/auth/challenge` |
-| KSeF Token auth | POST | `/auth/ksef-token` |
-| Auth status | GET | `/auth/{referenceNumber}` |
-| Token redeem | POST | `/auth/token/redeem` |
-| Token refresh | POST | `/auth/token/refresh` |
-| Sessions list | GET | `/auth/sessions` |
-| Revoke current session | DELETE | `/auth/sessions/current` |
-| Revoke by ref | DELETE | `/auth/sessions/{referenceNumber}` |
-| Query invoice metadata | POST | `/invoices/query/metadata` |
-| Fetch single invoice | GET | `/invoices/ksef/{ksefNumber}` |
-| Async export init | POST | `/invoices/exports` |
-| Async export status | GET | `/invoices/exports/{referenceNumber}` |
+### Eksport (`includeXml: true`)
 
-**Decyzja MVP**: dla `KsefHttpClient.fetchInvoices()` używamy **sync** ścieżki `POST /invoices/query/metadata` + `GET /invoices/ksef/{ksefNumber}` per invoice. Async export (`/invoices/exports`) zostawiamy na v2 (duży wolumen, szyfrowane paczki).
+`POST /invoices/exports` z nowym kluczem AES-256 na każdy eksport, odpytywanie o status, pobranie
+części, AES-256-CBC, ZIP z `{numer KSeF}.xml` i `_metadata.json`. Sprawdzane są:
 
-## H00.4 — Open Questions (odpowiedzi)
+- adres części: HTTPS i host środowiska. Dokumentacja to gwarantuje (`srodowiska.md`), a TEST tak
+  odpowiada. Żądanie idzie bez nagłówka `Authorization`;
+- rozmiar i SHA-256 każdej części przed odszyfrowaniem i po nim;
+- nazwy plików, ich liczba i rozmiar po rozpakowaniu (do 1 GB);
+- liczba faktur oraz SHA-256 każdego dokumentu z `invoiceHash`.
 
-1. **Auth flow?** → Scenariusz C (challenge → ksef-token → redeem). RSA-OAEP only.
-2. **Endpointy?** → Patrz H00.3. Base `/v2`, nie `/api/v2`.
-3. **JSON czy XML?** → **JSON** dla auth/query/metadata. XML tylko dla samego dokumentu faktury (FA(2)/FA(3)) który jest pobrany binarnie przez `/invoices/ksef/{ksefNumber}`.
-4. **Page size limit?** → Docs `limity-api.md` nie podają explicite dla `/invoices/query/metadata`. Domyślnie konserwatywnie `pageSize=100`, parametry `pageOffset` i `pageSize`.
-5. **Rate limits?** → `/invoices/query/metadata`: 8 req/s, 16 req/min, 20 req/h. `/invoices/ksef/{ksef}`: 8 req/s, 16 req/min, 64 req/h. Default: 10/s, 30/min, 120/h. Enforcement: sliding window, HTTP 429 + `Retry-After` header.
-6. **Produkcja vs test?** → API 1:1 (różnica: OCSP verification delay w produkcji, test brak).
-7. **Token KSeF → session token?** → Tak, trzeba wymienić: `ksefToken` (generowany w portalu) → `authenticationToken` (temp) → `accessToken` (~15 min) + `refreshToken` (~7 dni).
-8. **Oficjalny OpenAPI?** → Tak, `open-api.json` w `CIRFMF/ksef-docs`. Rozważamy `openapi-typescript` jako augmentację w v2.
-9. **Oficjalny klient MF?** → Istnieje `CIRFMF/ksef-client-ts` repo — **UWAGA**: nie testowane w kontekście ksefnika. Decyzja: **piszemy własnego**, bez zależności od MF-owego klienta (kontrola jakości, brak surprise deps). W przyszłości — rozważenie wrappera.
-10. **Kody błędów?** → HTTP semantyka: 401 → `KsefAuthError`, 403 → `KsefAuthError` (forbidden, zwykle brak uprawnień), 429 → `KsefRateLimitError` (czytać `Retry-After`), 4xx inne → `KsefApiError`, 5xx → `KsefApiError` (retryable przez `withRetry`). Payload błędu: `{ exception: { exceptionDetailList: [{ exceptionCode, exceptionDescription }] } }` — do potwierdzenia.
+Każda niezgodność to błąd (`INTEGRITY`, `UNTRUSTED_URL`, `EXPORT_TOO_LARGE`). Pusty wynik nie ma
+części ani archiwum **(TEST)**.
 
-## Różnice od oryginalnego spec'u (KSEFNIK-HTTP-ADAPTER-SPEC.md)
+XML jest zwracany co do bajta: skrót liczony jest z bajtów, dekodowanie to ścisłe UTF-8, a BOM
+zostaje w tekście. `Buffer.from(xml, 'utf8')` daje więc oryginał.
 
-Oryginalny spec bazował na KSeF 1.0 (`/online/Session/InitToken`, XML payloads, `SessionToken` header, AES-GCM sessionKey). KSeF 2.0 jest:
+## Wysyłka
 
-- **REST + JSON** zamiast SOAP-ish XML
-- **Dwufazowy JWT** (authenticationToken → accessToken+refreshToken) zamiast single sessionToken z 2h ważności
-- **Brak AES-GCM** — tylko RSA-OAEP do szyfrowania payloadu `token|timestamp`
-- **`/v2` base path** zamiast `/api/online/...`
-- `subjectType` → prawdopodobnie `subject1`/`subject2` — do weryfikacji w parserze FA XML (spec ksefnika zakłada `subject2` dla kosztowych, zostajemy przy tym)
+Jedna faktura to jedna sesja interaktywna: otwarcie, wysłanie, zamknięcie, odpytywanie o status.
 
-**Plan http_plan.md pozostaje strukturalnie ważny**. Mapowanie:
+- Schemat jest odczytywany z dokumentu: FA (3) 1-0E, a na środowisku testowym także FA (2) 1-0E.
+- Wysłanie dokumentu jest powtarzane tylko po 429 i 401, bo wtedy KSeF go nie przetworzył. Po
+  zerwanym połączeniu, przekroczeniu czasu lub 5xx klient szuka dokumentu w sesji po `invoiceHash`.
+- `KsefInvoiceRejectedError`: KSeF odrzucił dokument. Dla duplikatu (440) podaje numer KSeF oryginału
+  i jego sesję.
+- `KsefSendUncertainError` (`SEND_UNCERTAIN`): nie wiadomo, czy KSeF ma dokument. Podaje sesję
+  i skrót. Ponowna wysyłka tego samego dokumentu jest bezpieczna, bo duplikat dostanie 440.
+- UPO pobiera się z sesji, w której wysłano fakturę. `21178` oznacza, że jeszcze go nie ma.
 
-- H03 crypto → tylko `rsaOaepEncrypt` (AES-GCM skipped)
-- H04 session → realizuje challenge → ksef-token → redeem + refresh lifecycle
-- H05 fetchInvoices → query/metadata + per-invoice GET, paginate, FA(2)/FA(3) parse dla grossAmount
+## Błędy
 
-## Status
+Klient prosi o Problem Details (`X-Error-Format: problem-details`), rozumie też starszy format
+`exception` i `status`. `message` zawiera opis i szczegóły z KSeF, `detailCode` to zawsze tekst
+(kod KSeF albo kod klienta), a `requestId` to identyfikator do zgłoszenia.
 
-- [x] H00.1 źródła zebrane
-- [x] H00.2 decyzja auth (scenariusz C)
-- [x] H00.3 mapowanie endpointów
-- [x] H00.4 open questions rozstrzygnięte
+Kody klienta: `NETWORK`, `TIMEOUT`, `RATE_LIMIT`, `UNEXPECTED_REDIRECT`, `INVALID_RESPONSE`,
+`INTEGRITY`, `UNTRUSTED_URL`, `NO_PUBLIC_KEY`, `INVALID_CREDENTIALS`, `INVALID_CERTIFICATE`,
+`LOGIN_TIMEOUT`, `UNKNOWN_SESSION`, `INVALID_DATE_RANGE`, `INVALID_METADATA`, `QUERY_TRUNCATED`,
+`EXPORT_TIMEOUT`, `EXPORT_TOO_LARGE`, `UNSUPPORTED_INVOICE`, `SEND_UNCERTAIN`.
+
+## Sprawdzenie na żywym środowisku
+
+```bash
+pnpm --filter @ksefnik/http build
+node packages/http/scripts/e2e-test-env.mjs
+```
+
+Skrypt działa wyłącznie na środowisku TEST i nie potrzebuje danych logowania. Wymyśla firmę,
+tworzy dla niej certyfikat samopodpisany (wymaga `openssl`) i przechodzi całą ścieżkę: logowanie
+certyfikatem i tokenem, wysyłkę, UPO, wyszukanie, eksport, pobranie XML i odświeżenie sesji.
+
+## Aktualizacja kontraktu
+
+`pnpm --filter @ksefnik/http generate` pobiera kontrakt produkcyjny do `src/generated/ksef-api.ts`.
+Zmiany niezgodne z klientem pokaże kompilacja, a zmiany zachowania skrypt powyżej.

@@ -1,7 +1,8 @@
 import type { ValidationRule, ValidationResult } from '../rule.js'
 import type { Invoice } from '@ksefnik/shared'
 
-const VALID_VAT_RATES = new Set([0, 5, 8, 23])
+/** Rates that field P_12 accepts, with former ones and the flat rates for taxis and farmers. */
+const VALID_VAT_RATES = new Set([0, 3, 4, 5, 7, 8, 22, 23])
 
 export const vatRateValidRule: ValidationRule = {
   name: 'vat-rate-valid',
@@ -15,7 +16,9 @@ export const vatRateValidRule: ValidationRule = {
         valid: VALID_VAT_RATES.has(item.vatRate),
         rule: 'vat-rate-valid',
         field: `lineItems[${item.lineNumber}].vatRate`,
-        message: !VALID_VAT_RATES.has(item.vatRate) ? `Invalid VAT rate: ${item.vatRate}%` : undefined,
+        message: !VALID_VAT_RATES.has(item.vatRate)
+          ? `Invalid VAT rate: ${item.vatRate}%`
+          : undefined,
         value: item.vatRate,
       })
     }

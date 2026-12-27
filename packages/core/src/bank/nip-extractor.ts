@@ -1,39 +1,33 @@
 import { isValidNIP } from '@ksefnik/shared'
 
-const MPP_PATTERN = /\/NIP\/(\d{10})\//
-const IDC_PATTERN = /\/IDC\/(\d{10})\//
-const PREFIXED_PATTERN = /NIP[:\s]*(\d{10})/gi
-const RAW_10_DIGIT = /\b(\d{10})\b/g
+// `NIP: 521-345-67-84`, `NIP PL5213456784`, `/NIP/5213456784/`
+const PREFIXED = /NIP[\s:./]*(?:PL)?[\s:]*(\d(?:[\s-]?\d){9})(?!\d)/gi
+const TAX_ID_FIELD = /\/IDC\/\s*(?:PL)?(\d(?:\s?\d){9})(?!\d)/gi
+const BARE = /(?<!\d)([1-9]\d{9})(?!\d)/g
 
+function collect(text: string, pattern: RegExp, found: Set<string>): void {
+  for (const match of text.matchAll(pattern)) {
+    const nip = match[1]!.replace(/\D/g, '')
+    if (isValidNIP(nip)) found.add(nip)
+  }
+}
+
+/** NIPs the text itself labels as such, checksum verified. */
+export function extractLabelledNIPs(text: string): string[] {
+  const found = new Set<string>()
+  collect(text, PREFIXED, found)
+  return [...found]
+}
+
+/**
+ * All NIPs in the text, labelled ones first. Every 11th random 10-digit number
+ * passes the checksum, so an unlabelled hit is a hint, not proof.
+ */
 export function extractNIPs(text: string): string[] {
   const found = new Set<string>()
-
-  // Strategy 1: MPP structured
-  const mppMatch = text.match(MPP_PATTERN)
-  if (mppMatch?.[1]) {
-    found.add(mppMatch[1])
-  }
-  const idcMatch = text.match(IDC_PATTERN)
-  if (idcMatch?.[1]) {
-    found.add(idcMatch[1])
-  }
-
-  // Strategy 2: Prefixed (NIP: or NIP followed by digits)
-  let prefixMatch: RegExpExecArray | null
-  while ((prefixMatch = PREFIXED_PATTERN.exec(text)) !== null) {
-    if (prefixMatch[1]) {
-      found.add(prefixMatch[1])
-    }
-  }
-
-  // Strategy 3: Raw 10-digit with valid checksum
-  let rawMatch: RegExpExecArray | null
-  while ((rawMatch = RAW_10_DIGIT.exec(text)) !== null) {
-    if (rawMatch[1] && isValidNIP(rawMatch[1])) {
-      found.add(rawMatch[1])
-    }
-  }
-
+  collect(text, TAX_ID_FIELD, found)
+  collect(text, PREFIXED, found)
+  collect(text, BARE, found)
   return [...found]
 }
 

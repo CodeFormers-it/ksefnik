@@ -8,331 +8,208 @@
   </a>
 </p>
 
-<h1 align="center">Ksefnik — KSeF SDK dla TypeScript / Node.js z MCP serverem dla Claude i Cursor</h1>
+<h1 align="center">Ksefnik: faktury z KSeF i wyciągi bankowe w jednym miejscu</h1>
 
 <p align="center">
-  Otwarte SDK do <strong>Krajowego Systemu e-Faktur (KSeF 2.0)</strong> — produkcyjny klient HTTP API, silnik reconcyliacji faktur z wyciągami bankowymi (MT940, mBank, ING, PKO BP, Santander) i <strong>Model Context Protocol server</strong>, który podpina polskie e-faktury bezpośrednio pod Claude Desktop, Cursor i innych agentów AI.
-  <br /><br />
-  <em>KSeF SDK · KSeF Node.js client · KSeF API · Polish e-Invoice API · National e-Invoice System library · KSeF TypeScript client · KSeF MCP server · e-faktura SDK · KSeF 2.0 client</em>
+  Otwarte narzędzia do Krajowego Systemu e-Faktur (KSeF 2.0) dla TypeScript i Node.js.<br />
+  Pobierają faktury, dopasowują je do przelewów i mówią, czego brakuje do zamknięcia miesiąca.<br />
+  Działają jako biblioteka, program w terminalu i serwer MCP dla Claude, Cursora i innych agentów AI.
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@ksefnik/core"><img src="https://img.shields.io/npm/v/@ksefnik/core?style=for-the-badge&label=npm%20%40ksefnik%2Fcore&color=cb3837" alt="npm @ksefnik/core" /></a>
-  &nbsp;
-  <a href="https://www.npmjs.com/package/@ksefnik/mcp"><img src="https://img.shields.io/npm/v/@ksefnik/mcp?style=for-the-badge&label=npm%20%40ksefnik%2Fmcp&color=cb3837" alt="npm @ksefnik/mcp" /></a>
-  &nbsp;
-  <a href="https://docs.ksefnik.pl/"><img src="https://img.shields.io/badge/📖_Dokumentacja-docs.ksefnik.pl-2563eb?style=for-the-badge" alt="Dokumentacja" /></a>
-  &nbsp;
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge" alt="License: MIT" /></a>
+  <a href="https://www.npmjs.com/package/@ksefnik/mcp"><img src="https://img.shields.io/npm/v/@ksefnik/mcp?label=%40ksefnik%2Fmcp&color=cb3837" alt="npm @ksefnik/mcp" /></a>
+  <a href="https://www.npmjs.com/package/@ksefnik/core"><img src="https://img.shields.io/npm/v/@ksefnik/core?label=%40ksefnik%2Fcore&color=cb3837" alt="npm @ksefnik/core" /></a>
+  <a href="https://docs.ksefnik.pl/"><img src="https://img.shields.io/badge/dokumentacja-docs.ksefnik.pl-2563eb" alt="Dokumentacja" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencja-MIT-yellow.svg" alt="Licencja MIT" /></a>
 </p>
 
 ---
 
-## O projekcie
+## Do czego to służy
 
-**Ksefnik** to kompletne, otwarte SDK do **Krajowego Systemu e-Faktur (KSeF 2.0)** — obowiązkowego od 2026-02-01 systemu Ministerstwa Finansów do wystawiania i pobierania faktur elektronicznych w Polsce. Projekt rozwijany przez [CodeFormers.it](https://codeformers.it/) adresuje dwa problemy, które każdy deweloper integrujący się z KSeF musi rozwiązać: **produkcyjny klient HTTP do `api.ksef.mf.gov.pl`** (auth flow z challenge + RSA-OAEP, parsowanie FA(2)/FA(3), refresh tokenów, rate limiting) oraz **reconcyliacja faktur z wyciągami bankowymi** (6-stopniowy pipeline dopasowujący KSeF ↔ MT940/mBank/ING/PKO BP/Santander).
+Co miesiąc trzeba odpowiedzieć na te same pytania: czy mamy wszystkie faktury, za co nie ma dokumentu,
+co jeszcze nie jest zapłacone. Ksefnik odpowiada na nie z dwóch źródeł: z KSeF i z wyciągów bankowych.
 
-Jako jeden z pierwszych SDK-ów do polskiej e-faktury Ksefnik wystawia również **Model Context Protocol server** — dzięki czemu możesz rozmawiać z KSeF-em z poziomu Claude Desktop, Cursora, Continue albo dowolnego innego klienta MCP. Pobranie faktur kosztowych za marzec, import wyciągu z ING i uruchomienie reconcyliacji sprowadza się do jednego zdania w czacie z AI.
+- **KSeF.** Pobiera faktury sprzedaży i kosztów razem z oryginalnym XML. Jeśli brakuje choć jednego
+  dokumentu, zgłasza błąd, a nie niepełną listę.
+- **Bank.** Czyta MT940 z ING i Santander/Erste, CAMT.052 i CAMT.053 oraz CSV z mBanku, ING, PKO BP
+  i Santandera. Rozpoznaje numer KSeF także wtedy, gdy bank złamał go na kilka linii.
+- **Raport miesiąca.** Pokazuje płatności bez faktury, faktury bez płatności, dni bez wyciągu
+  i przelewy bez numeru KSeF, który jest [obowiązkowy od 1 stycznia 2027 r.](https://www.gov.pl/web/finanse/ostatni-etap-wdrozenia-ksef-zmiany-od-1-stycznia-2027-r)
+- **Przelewy.** Przygotowuje plik MultiCash PLI (Elixir-0) z numerami KSeF w tytułach. Najpierw
+  sprawdza rachunki na białej liście. Plik importujesz i podpisujesz w banku.
+- **Wysyłka faktur.** Agent AI może tylko poprosić o wysłanie. Decyduje właściciel, kodem PIN.
 
-Projekt jest na wczesnym etapie rozwoju — API może się zmieniać między wersjami `0.x`. Od `1.0` obowiązuje semver.
+## Start z agentem AI
 
-## Funkcje
+Zapisz token KSeF w pliku, który możesz odczytać tylko Ty:
 
-### Reconciliation Engine
+```bash
+mkdir -p ~/.ksefnik && chmod 700 ~/.ksefnik
+(umask 077 && cat > ~/.ksefnik/token)   # wklej token, Enter, Ctrl+D
+```
 
-Automatyczne dopasowywanie faktur KSeF do przelewow bankowych w 6 krokach: numer KSeF, dokladne dopasowanie NIP + kwota, numer faktury w tytule przelewu, przyblizone dopasowanie nazwy (fuzzy matching), platnosci czesciowe, dopasowanie bliskosci. [Dokumentacja →](https://docs.ksefnik.pl/silnik-uzgadniania/jak-dziala-pipeline/)
+Dodaj serwer do konfiguracji klienta MCP (Claude Code: `.mcp.json`, Claude Desktop:
+`claude_desktop_config.json`, Cursor: `.cursor/mcp.json`):
 
-### Bank Parsers
+```json
+{
+  "mcpServers": {
+    "ksefnik": {
+      "command": "npx",
+      "args": ["-y", "@ksefnik/mcp"],
+      "env": {
+        "KSEF_NIP": "5213456784",
+        "KSEF_ENV": "production",
+        "KSEF_TOKEN_FILE": "/Users/ty/.ksefnik/token",
+        "KSEFNIK_DB": "/Users/ty/ksiegowosc/firma.sqlite",
+        "KSEFNIK_DIRS": "/Users/ty/ksiegowosc"
+      }
+    }
+  }
+}
+```
 
-Import wyciagow z polskich bankow: MT940 (standard), CSV z mBank, ING, PKO BP, Santander. Automatyczna detekcja formatu pliku. Ekstrakcja NIP z tytulow przelewow. [Dokumentacja →](https://docs.ksefnik.pl/parsery-bankowe/obslugiwane-formaty/)
+Potem wystarczy napisać: „Pobierz faktury z grudnia, wczytaj wyciągi z katalogu 12.2026 i pokaż,
+czego brakuje do zamknięcia miesiąca”.
 
-### HTTP Adapter (`@ksefnik/http`)
+Dla kilku firm dodaj kilka wpisów, każdy z własnym NIP-em, tokenem i bazą. Na Windows zamiast
+`npx` podaj `"command": "cmd"` i `"args": ["/c", "npx", "-y", "@ksefnik/mcp"]`.
 
-Produkcyjny klient HTTP do KSeF 2.0 (`api.ksef.mf.gov.pl`). Pelny flow uwierzytelnienia (challenge + RSA-OAEP), pobieranie metadanych faktur, parsowanie FA(2)/FA(3) XML, ekstrakcja kwot brutto. Gotowy do podpiecia pod `createKsefnik()` przez `createHttpAdapter({ nip, token, environment, publicKeyPem })`. Szczegoly: [packages/http/README.md](packages/http/README.md). [Dokumentacja →](https://docs.ksefnik.pl/http/przeglad/)
+### Narzędzia MCP
 
-### KSeF Simulator
+| Narzędzie | Co robi |
+| --- | --- |
+| `sync-invoices` | Pobiera faktury z KSeF, na życzenie zapisuje XML i PDF do katalogu |
+| `query-invoices`, `get-invoice` | Szukają w pobranych fakturach, pokazują pozycje, termin i rachunek |
+| `import-bank`, `list-transactions` | Wczytują pliki wyciągów i przeszukują operacje |
+| `month-report` | Raport do zamknięcia miesiąca |
+| `reconcile`, `get-unmatched`, `confirm-match` | Dopasowują faktury do przelewów i zapamiętują Twoje decyzje |
+| `prepare-payments` | Tworzy plik przelewów do podpisania w banku |
+| `validate-invoice` | Sprawdza lokalny plik FA(2) lub FA(3) |
+| `send-invoice`, `send-status` | Proszą właściciela o zgodę na wysłanie faktury (domyślnie wyłączone) |
+| `get-upo` | Pobiera urzędowe poświadczenie odbioru wysłanej faktury |
 
-Lokalny mock serwer KSeF do testow offline. Deterministyczny, bez polaczenia z Ministerstwem Finansow. Gotowe scenariusze: happy-path, timeout, odrzucenie faktury, wygasniecie sesji. [Dokumentacja →](https://docs.ksefnik.pl/symulator/happy-path/)
+## Start w terminalu
 
-### MCP Server
+```bash
+npm install -g @ksefnik/cli
+export KSEF_NIP=5213456784 KSEF_ENV=production KSEF_TOKEN_FILE=~/.ksefnik/token
 
-Model Context Protocol server (9 narzedzi) do integracji z Claude i innymi asystentami AI. Reconcyliacja, import wyciagow i zapytania o faktury bezposrednio z poziomu AI. [Dokumentacja →](https://docs.ksefnik.pl/mcp/konfiguracja/)
+ksefnik month 2026-12 --bank wyciagi/*.sta        # raport miesiąca
+ksefnik fetch --from 2026-12-01 --to 2026-12-31 --save-dir faktury/12.2026
+ksefnik bank wyciag.sta                           # co jest w wyciągu, bez łączenia z KSeF
+ksefnik pay <numer KSeF> --from-account 61109010140000071219812874 \
+  --sender "Moja firma" --date 2027-01-10 --out przelewy.pli
+ksefnik send faktura.xml                          # pokazuje fakturę i pyta o zgodę
+```
 
-### Walidacja faktur
-
-Walidacja faktur przed wyslaniem do KSeF. Reguly biznesowe Ministerstwa Finansow z czytelnymi komunikatami bledow po polsku. [Dokumentacja →](https://docs.ksefnik.pl/walidacja/mechanizm/)
-
-### Type-Safe SDK
-
-Pelne typy TypeScript wygenerowane z oficjalnych schematow XSD KSeF. Bledy wychwytywane na etapie kompilacji, a nie w runtime.
-
-## Instalacja
-
-**Wymagania**: Node.js 22+, pnpm 9+
+## Start w kodzie
 
 ```bash
 npm install @ksefnik/core @ksefnik/http
-# lub
-pnpm add @ksefnik/core @ksefnik/http
 ```
-
-- `@ksefnik/core` — reconcyliacja, parsery bankow, walidacja (baza)
-- `@ksefnik/http` — produkcyjny klient HTTP do KSeF 2.0 (wymagane do produkcji)
-- `@ksefnik/simulator` — mock KSeF do testow offline (devDep)
-
-```bash
-npm install --save-dev @ksefnik/simulator
-```
-
-### Konfiguracja HTTP adaptera
 
 ```ts
+import { readFileSync } from 'node:fs'
 import { createKsefnik } from '@ksefnik/core'
 import { createHttpAdapter } from '@ksefnik/http'
-import { readFileSync } from 'node:fs'
 
-const adapter = createHttpAdapter({
-  nip: '7010002137',
-  token: process.env.KSEF_TOKEN!,
-  environment: 'production',
-  publicKeyPem: readFileSync('./ksef-public-key.pem', 'utf8'),
-})
+const nip = '5213456784'
+const environment = 'production'
 
-const ksef = createKsefnik({
-  config: { nip: '7010002137', environment: 'production', token: process.env.KSEF_TOKEN! },
-  adapter,
-})
+const adapter = createHttpAdapter({ nip, environment, token: process.env.KSEF_TOKEN! })
+const ksef = createKsefnik({ config: { nip, environment }, adapter })
 
-await adapter.initSession?.()
-const invoices = await ksef.invoices.fetch({ from: '2026-03-01', to: '2026-03-31' })
-await adapter.closeSession?.()
+await ksef.invoices.fetch({ from: '2026-12-01', to: '2026-12-31', includeXml: true })
+await ksef.bank.import(readFileSync('wyciag.sta'))
+
+const report = await ksef.reconciliation.month('2026-12')
+console.log(`Płatności bez faktury: ${report.paymentsWithoutInvoice.length}`)
+console.log(`Nieopłacone faktury: ${report.unpaidCosts.length}`)
 ```
 
-## Szybki start
+Kwoty są liczbami całkowitymi w groszach (lub innej najmniejszej jednostce waluty). Dane domyślnie
+żyją w pamięci; trwały zapis daje `storage: new SqliteStorage('firma.sqlite')`.
 
-> Pelny przewodnik krok po kroku: [docs.ksefnik.pl/wprowadzenie/szybki-start](https://docs.ksefnik.pl/wprowadzenie/szybki-start/)
+## Ustawienia
 
-```typescript
-import { createKsefnik } from '@ksefnik/core'
+| Zmienna | Znaczenie |
+| --- | --- |
+| `KSEF_NIP` | NIP firmy |
+| `KSEF_ENV` | `production`, `demo` albo `test` (domyślnie `test`) |
+| `KSEF_TOKEN_FILE` | Plik z tokenem KSeF o uprawnieniach `600`. Token wprost: `KSEF_TOKEN` |
+| `KSEF_CERT_FILE`, `KSEF_CERT_KEY_FILE`, `KSEF_CERT_KEY_PASSWORD_FILE` | Logowanie certyfikatem KSeF zamiast tokenem |
+| `KSEFNIK_DB` | Plik SQLite. Bez niego dane znikają po zamknięciu programu |
+| `KSEFNIK_DIRS` | Katalogi, w których serwer MCP może czytać i zapisywać pliki |
+| `KSEFNIK_SEND` | `approve` włącza prośby o wysłanie faktury (domyślnie `off`) |
+| `KSEFNIK_APPROVAL_PORT` | Stały port strony zgody na `127.0.0.1` (domyślnie losowy) |
+| `KSEFNIK_APPROVAL_URL` | Adres https tej strony, jeśli chcesz decydować z telefonu |
+| `KSEFNIK_NOTIFY_URL` | Temat ntfy, który dostanie powiadomienie bez danych z faktury |
+| `KSEF_SIMULATOR` | `1` zastępuje KSeF pustą atrapą bez sieci, do testów integracji |
 
-const ksef = createKsefnik({
-  nip: '1234567890',
-  environment: 'test',
-  token: process.env.KSEF_TOKEN
-})
+## Bezpieczeństwo
 
-// Pobierz faktury z KSeF
-const invoices = await ksef.invoices.fetch({
-  dateFrom: '2026-03-01',
-  dateTo: '2026-03-31'
-})
-
-// Zaimportuj wyciag bankowy
-const transactions = await ksef.bank.import('./wyciag.mt940')
-
-// Uruchom reconcyliacje
-const report = await ksef.reconciliation.run({ invoices, transactions })
-
-console.log(`Dopasowane: ${report.matched.length}`)
-console.log(`Niedopasowane faktury: ${report.unmatchedInvoices.length}`)
-console.log(`Niedopasowane przelewy: ${report.unmatchedTransactions.length}`)
-```
-
-## Architektura
-
-> Szczegolowy opis architektury monorepo: [docs.ksefnik.pl/zaawansowane/architektura-monorepo](https://docs.ksefnik.pl/zaawansowane/architektura-monorepo/)
-
-Ksefnik stosuje podejscie SDK-first -- cala logika biznesowa znajduje sie w pakiecie `core`, a pozostale pakiety (CLI, MCP server) sa cienkimi wrapperami, ktore z niego korzystaja.
-
-```
-ksefnik/
-  packages/
-    shared/       @ksefnik/shared      Typy Zod, interfejsy, plugin system
-    core/         @ksefnik/core        Reconciliation engine, bank parsers, KSeF adapter
-    http/         @ksefnik/http        Produkcyjny klient HTTP do KSeF API v2
-    simulator/    @ksefnik/simulator   Offline KSeF test harness
-    mcp/          @ksefnik/mcp         MCP server (wrapper na core)
-    cli/          @ksefnik/cli         CLI (Commander.js), standalone binary via bun compile
-```
-
-| Pakiet | Opis |
-|--------|------|
-| `@ksefnik/shared` | Wspoldzielone typy Zod, interfejsy i plugin system |
-| `@ksefnik/core` | Glowna logika: reconciliation engine, bank parsers, adapter KSeF |
-| `@ksefnik/http` | Produkcyjny klient HTTP do KSeF 2.0 (auth RSA-OAEP, sesje, pobieranie faktur) |
-| `@ksefnik/simulator` | Lokalny mock serwer KSeF do testow offline |
-| `@ksefnik/mcp` | Model Context Protocol server -- integracja z AI |
-| `@ksefnik/cli` | Interfejs wiersza polecen, kompilacja do standalone binary |
-
-## MCP Server
-
-MCP server udostępnia 9 narzędzi (reconcyliacja, import wyciągów, zapytania o faktury, walidacja, wysyłka, UPO) bezpośrednio z poziomu Claude Desktop, Cursor, Claude Code i innych klientów MCP.
-
-### Claude Desktop
-
-Dodaj do `claude_desktop_config.json` (`~/Library/Application Support/Claude/claude_desktop_config.json` na macOS):
-
-```json
-{
-  "mcpServers": {
-    "ksefnik": {
-      "command": "npx",
-      "args": ["-y", "@ksefnik/mcp"],
-      "env": {
-        "KSEF_NIP": "7010002137",
-        "KSEF_TOKEN": "twoj-token-ksef",
-        "KSEF_ENV": "test"
-      }
-    }
-  }
-}
-```
-
-### Cursor
-
-Dodaj do `.cursor/mcp.json` w katalogu projektu:
-
-```json
-{
-  "mcpServers": {
-    "ksefnik": {
-      "command": "npx",
-      "args": ["-y", "@ksefnik/mcp"],
-      "env": {
-        "KSEF_NIP": "7010002137",
-        "KSEF_TOKEN": "twoj-token-ksef",
-        "KSEF_ENV": "test"
-      }
-    }
-  }
-}
-```
-
-### Claude Code
+**Zgoda właściciela.** Faktury wysłanej do KSeF nie da się usunąć, można ją tylko skorygować.
+Dlatego `send-invoice` niczego nie wysyła. Tworzy prośbę i podaje link do lokalnej strony z opisem
+faktury zwykłym językiem. Bez PIN-u i bez odpowiedzi w ciągu 15 minut faktura nie wychodzi. Wysłany
+zostaje dokładnie ten dokument, który widział właściciel.
 
 ```bash
-claude mcp add ksefnik -- npx -y @ksefnik/mcp
+ksefnik approval set-pin   # raz, we własnym terminalu
+ksefnik stop               # natychmiast blokuje wysyłkę we wszystkich procesach
+ksefnik resume             # odblokowuje, wymaga PIN-u
 ```
 
-### Uruchomienie ręczne
+Każda prośba, decyzja i błędny PIN trafia do `~/.ksefnik/audit.jsonl`.
 
-```bash
-npx @ksefnik/mcp
-```
+**Przelewy.** Agent nie doda do pliku faktury, która wygląda na zapłaconą, była już w poprzednim
+pliku, została skorygowana albo ma rachunek spoza białej listy. Wyjątek może zrobić tylko człowiek,
+poleceniem `ksefnik pay`. Pieniądze ruszają dopiero po podpisie w banku.
 
-### Dostępne narzędzia
+**Czego to nie zapewnia.** Zgoda chroni przed pomyłką agenta, który korzysta z narzędzi MCP. Agent
+z pełnym dostępem do terminala na Twoim koncie może odczytać ten sam token co Ty. Do pobierania
+faktur wygeneruj więc w KSeF token tylko z uprawnieniem do odczytu.
 
-| Narzędzie | Opis |
-|-----------|------|
-| `sync-invoices` | Pobierz faktury z KSeF |
-| `query-invoices` | Wyszukaj faktury |
-| `import-bank` | Importuj wyciąg bankowy |
-| `reconcile` | Uruchom reconcyliację |
-| `get-unmatched` | Pokaż niedopasowane pozycje |
-| `send-invoice` | Wyślij fakturę do KSeF |
-| `validate-invoice` | Waliduj fakturę |
-| `confirm-match` | Potwierdź dopasowanie |
-| `get-upo` | Sprawdź status UPO (potwierdzenie odbioru) |
+**Dane.** Program łączy się z serwerami Ministerstwa Finansów, a z adresem powiadomień tylko wtedy,
+gdy go podasz. Nie zbiera statystyk. Zgłaszanie podatności opisuje [SECURITY.md](SECURITY.md).
 
-## Stack technologiczny
+## Czego jeszcze nie ma
 
-| Technologia | Zastosowanie |
-|-------------|-------------|
-| TypeScript (strict) | Jezyk programowania |
-| Node.js 22 | Srodowisko uruchomieniowe |
-| pnpm | Menedzer pakietow, workspace monorepo |
-| Zod | Walidacja danych i definicja schematow |
-| Vitest | Framework testowy |
-| Commander.js | CLI framework |
-| @clack/prompts | Interaktywne prompty CLI |
-| @modelcontextprotocol/sdk | Implementacja MCP server |
-| fuzzball | Fuzzy string matching |
-| mt940js | Parser formatu MT940 |
-| bun | Kompilacja CLI do standalone binary |
+- tworzenia XML faktury z danych (wysyłany jest gotowy plik FA(3)),
+- wysyłki wsadowej i trybów offline z kodami QR,
+- zarządzania uprawnieniami, tokenami i certyfikatami KSeF.
 
-## Rozwoj
+Jeśli potrzebujesz pełnego klienta API, zobacz
+[ksef-client-ts](https://github.com/Flopsstuff/ksef-client-ts).
 
-### Uruchomienie lokalne
+## Pakiety
+
+| Pakiet | Zawartość |
+| --- | --- |
+| [`@ksefnik/mcp`](packages/mcp) | Serwer MCP i zgoda właściciela |
+| [`@ksefnik/cli`](packages/cli) | Program `ksefnik` |
+| [`@ksefnik/core`](packages/core) | Wyciągi, dopasowanie, raport miesiąca, zapis danych |
+| [`@ksefnik/http`](packages/http) | Klient API KSeF 2.0 |
+| [`@ksefnik/simulator`](packages/simulator) | Sztuczny KSeF do testów |
+| [`@ksefnik/shared`](packages/shared) | Wspólne typy |
+
+Wymagany Node.js 22.12 lub nowszy. Przed wersją 1.0 interfejs może się zmieniać między wydaniami,
+zmiany opisuje [CHANGELOG.md](CHANGELOG.md).
+
+## Rozwój
 
 ```bash
 git clone https://github.com/CodeFormers-it/ksefnik.git
 cd ksefnik
 pnpm install
-pnpm build
+pnpm test
+pnpm build && pnpm typecheck
 ```
 
-### Testy
-
-```bash
-pnpm test           # uruchom wszystkie testy
-pnpm test:watch     # tryb watch
-```
-
-### Wytyczne dla Pull Requestow
-
-> Pelny przewodnik dla kontrybutorów: [docs.ksefnik.pl/zaawansowane/contributing](https://docs.ksefnik.pl/zaawansowane/contributing/)
-
-1. Stworz branch z opisowa nazwa (`feat/partial-payments`, `fix/mt940-parser`).
-2. Upewnij sie, ze wszystkie testy przechodza (`pnpm test`).
-3. Dodaj testy dla nowej funkcjonalnosci.
-4. Opisz zmiany w PR -- co, dlaczego i jak przetestowac.
-
-Zapraszamy do zglaszania Issues i Pull Requestow. Projekt jest na wczesnym etapie, wiec kazdego rodzaju wklad jest mile widziany.
-
-## Często zadawane pytania
-
-### Jak pobrać faktury z KSeF w Node.js albo TypeScript?
-
-Zainstaluj `@ksefnik/core` i `@ksefnik/http`, skonfiguruj `createHttpAdapter` z tokenem KSeF i kluczem publicznym MF, i woła `ksef.invoices.fetch({ from, to })`. Pełen przykład w sekcji [Szybki start](#szybki-start). Ksefnik jest w tej chwili jedynym produkcyjnym **KSeF SDK dla TypeScript / Node.js** z pełnym pokryciem flow uwierzytelnienia KSeF 2.0.
-
-### Czy Ksefnik wspiera KSeF 2.0 (obowiązkowe API od 2026-02-01)?
-
-Tak. Pakiet `@ksefnik/http` rozmawia bezpośrednio z `api.ksef.mf.gov.pl/v2`, implementuje pełen flow uwierzytelnienia (challenge + **RSA-OAEP SHA-256**, redeem, refresh) i parsuje faktury w formacie FA(2)/FA(3). Typy są generowane z oficjalnego OpenAPI MF, więc przy każdej zmianie kontraktu w MF masz breaking change na etapie kompilacji TypeScript.
-
-### Jak zintegrować KSeF z Claude Desktop, Cursorem albo innym agentem AI?
-
-Ksefnik wystawia pełny serwer **Model Context Protocol** (`@ksefnik/mcp`) z 8 narzędziami: pobieranie faktur z KSeF, import wyciągów bankowych, reconcyliacja, zapytania o niedopasowane pozycje, ręczne potwierdzanie matchów, walidacja i wysyłka. Konfiguracja Claude Desktop to 5 linii JSON-a w `claude_desktop_config.json` — szczegóły w sekcji [MCP Server](#mcp-server) i w [`@ksefnik/mcp`](packages/mcp/README.md). Jeżeli szukasz **KSeF MCP server** albo **KSeF Claude AI integration** — to jest to.
-
-### Jak zautomatyzować dopasowanie faktur KSeF do wyciągu bankowego?
-
-Silnik `@ksefnik/core` odpala 6-stopniowy pipeline reconcyliacji: referencja KSeF → NIP + dokładna kwota → numer faktury w tytule przelewu → fuzzy matching nazwy kontrahenta → płatności częściowe → proximity. Każdy match ma `score`, `strategy` i `confidence`, więc automatycznie wiesz, które dopasowania można zatwierdzić bez oglądania, a które skierować do ręcznej weryfikacji. Wspierane formaty wyciągów: **MT940** (SWIFT, wszystkie polskie banki), **mBank CSV**, **ING CSV**, **PKO BP CSV**, **Santander CSV**.
-
-### Czy mogę testować integrację z KSeF offline, bez dostępu do `api-test.ksef.mf.gov.pl`?
-
-Tak — `@ksefnik/simulator` to deterministyczny **offline mock KSeF** z gotowymi scenariuszami testowymi (happy-path, timeout, wygasła sesja, błąd walidacji NIP, opóźnione UPO). Implementuje dokładnie ten sam interfejs co `@ksefnik/http`, więc kod produkcyjny nie wie, że odpowiada mu mock. Idealny do CI w GitHub Actions — bez tokenów, bez sekretów, bez zależności od dostępności serwerów MF.
-
-### Szukam biblioteki do KSeF w Pythonie — czy jest alternatywa w TypeScript?
-
-Ksefnik jest natywnym **KSeF SDK w TypeScript** — działa w Node.js 22+, Next.js API routes, serverless (Vercel Functions, Lambda, Cloudflare Workers), długo żyjących workerach, CLI i jako MCP server dla agentów AI. Kwoty są trzymane jako integer grosze (bez floatów), modele domenowe są schematami Zod, kryptografia idzie przez `node:crypto` + `webcrypto.subtle` (zero zależności kryptograficznych trzecich).
-
-### Jakie środowiska KSeF wspiera?
-
-| Środowisko | Bazowy URL |
-|---|---|
-| `production` | `https://api.ksef.mf.gov.pl/v2` |
-| `demo` | `https://api-demo.ksef.mf.gov.pl/v2` |
-| `test` | `https://api-test.ksef.mf.gov.pl/v2` |
-
-Środowisko ustawiasz flagą `--env` w CLI albo polem `environment` w `createHttpAdapter`. Domyślnie `test`, żeby nic nie wyszło na produkcję przypadkiem.
-
-### Czy Ksefnik obsługuje wysyłkę faktur do KSeF, czy tylko odczyt?
-
-W obecnej wersji MVP pełna wysyłka (asynchroniczny `POST /invoices/exports` + polling + UPO) jest jeszcze niepełna — `sendInvoice` w `@ksefnik/http` jest stubem. Pełne wsparcie wysyłki wchodzi w v0.1. **Pobieranie faktur, reconcyliacja, walidacja i integracja MCP działają produkcyjnie już dziś.**
+Zgłoszenia i poprawki są mile widziane. Wyciąg, którego Ksefnik nie czyta, to najcenniejsze
+zgłoszenie: opisz jego układ, ale zamień nazwy, kwoty i numery rachunków na zmyślone.
 
 ## Licencja
 
-MIT — darmowe dla wszystkich, do dowolnego zastosowania. Szczegóły w pliku [LICENSE](LICENSE).
-
----
-
-<p align="center">
-  <a href="https://codeformers.it/">
-    <img src="assets/codeformers-github.png" alt="CodeFormers.it" width="280" />
-  </a>
-</p>
-
-<p align="center">
-  Stworzone przez <a href="https://codeformers.it/">CodeFormers.it</a> -- software house specjalizujacy sie w TypeScript, automatyzacji i integracji systemow.
-  <br /><br />
-  <a href="https://codeformers.it/">codeformers.it</a>&nbsp;&nbsp;|&nbsp;&nbsp;<a href="https://codeformers.it/calculator/project-estimator/">Wycen projekt w 60 sekund</a>
-</p>
+MIT. Projekt prowadzi [CodeFormers.it](https://codeformers.it/).

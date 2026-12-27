@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data: <Ntry>not an entry</Ntry> -->
+<n:Document xmlns:n="urn:iso:std:iso:20022:tech:xsd:camt.053.001.08">
+  <n:BkToCstmrStmt>
+    <n:GrpHdr><n:MsgId>MSG-1/2027</n:MsgId><n:CreDtTm>2027-01-31T20:00:00</n:CreDtTm></n:GrpHdr>
+    <n:Stmt>
+      <n:Id>1/2027</n:Id>
+      <n:ElctrncSeqNb>1</n:ElctrncSeqNb>
+      <n:FrToDt><n:FrDtTm>2027-01-01T00:00:00</n:FrDtTm><n:ToDtTm>2027-01-31T23:59:59</n:ToDtTm></n:FrToDt>
+      <n:Acct><n:Id><n:IBAN>PL68111100000000000000000001</n:IBAN></n:Id><n:Ccy>PLN</n:Ccy></n:Acct>
+      <n:Bal><n:Tp><n:CdOrPrtry><n:Cd>OPBD</n:Cd></n:CdOrPrtry></n:Tp><n:Amt Ccy="PLN">10000.00</n:Amt><n:CdtDbtInd>CRDT</n:CdtDbtInd><n:Dt><n:Dt>2027-01-01</n:Dt></n:Dt></n:Bal>
+      <n:Bal><n:Tp><n:CdOrPrtry><n:Cd>CLBD</n:Cd></n:CdOrPrtry></n:Tp><n:Amt Ccy="PLN">8578.00</n:Amt><n:CdtDbtInd>CRDT</n:CdtDbtInd><n:Dt><n:Dt>2027-01-31</n:Dt></n:Dt></n:Bal>
+      <n:Ntry>
+        <n:Amt Ccy="PLN">1722.00</n:Amt><n:CdtDbtInd>DBIT</n:CdtDbtInd><n:Sts><n:Cd>BOOK</n:Cd></n:Sts>
+        <n:BookgDt><n:Dt>2027-01-11</n:Dt></n:BookgDt><n:ValDt><n:Dt>2027-01-10</n:Dt></n:ValDt><n:AcctSvcrRef>BATCH1</n:AcctSvcrRef>
+        <n:NtryDtls><n:Btch><n:NbOfTxs>2</n:NbOfTxs></n:Btch><n:TxDtls><n:Amt Ccy="PLN">1230.00</n:Amt><n:CdtDbtInd>DBIT</n:CdtDbtInd><n:RltdPties><n:Cdtr><n:Pty><n:Nm>ZIELONY DĄB SP. Z O.O.</n:Nm><n:Id><n:OrgId><n:Othr><n:Id>7000000015</n:Id></n:Othr></n:OrgId></n:Id></n:Pty></n:Cdtr><n:CdtrAcct><n:Id><n:IBAN>PL72333300000000000000000101</n:IBAN></n:Id></n:CdtrAcct></n:RltdPties><n:RmtInf><n:Ustrd>7000000015-20270105-0A1B2C3D4E5F-B2</n:Ustrd></n:RmtInf></n:TxDtls><n:TxDtls><n:Amt Ccy="PLN">492.00</n:Amt><n:CdtDbtInd>DBIT</n:CdtDbtInd><n:RltdPties><n:Cdtr><n:Pty><n:Nm>RUDY LIS S.A.</n:Nm><n:Id><n:OrgId><n:Othr><n:Id>7000000127</n:Id></n:Othr></n:OrgId></n:Id></n:Pty></n:Cdtr><n:CdtrAcct><n:Id><n:IBAN>PL45333300000000000000000102</n:IBAN></n:Id></n:CdtrAcct></n:RltdPties><n:RmtInf><n:Ustrd>FV/7/2027</n:Ustrd></n:RmtInf></n:TxDtls></n:NtryDtls>
+      </n:Ntry>
+      <n:Ntry>
+        <n:Amt Ccy="PLN">300.00</n:Amt><n:CdtDbtInd>CRDT</n:CdtDbtInd><n:Sts><n:Cd>BOOK</n:Cd></n:Sts>
+        <n:BookgDt><n:Dt>2027-01-11</n:Dt></n:BookgDt><n:ValDt><n:Dt>2027-01-10</n:Dt></n:ValDt><n:AcctSvcrRef>BATCH2</n:AcctSvcrRef>
+        <n:NtryDtls><n:Btch><n:NbOfTxs>2</n:NbOfTxs></n:Btch><n:TxDtls><n:Amt Ccy="PLN">100.00</n:Amt><n:CdtDbtInd>CRDT</n:CdtDbtInd><n:RltdPties><n:Dbtr><n:Pty><n:Nm>JEZIORO SP. Z O.O.</n:Nm></n:Pty></n:Dbtr><n:DbtrAcct><n:Id><n:IBAN>PL12444400000000000000000103</n:IBAN></n:Id></n:DbtrAcct></n:RltdPties><n:RmtInf><n:Ustrd>FS/1/2027</n:Ustrd></n:RmtInf></n:TxDtls><n:TxDtls><n:Amt Ccy="PLN">150.00</n:Amt><n:CdtDbtInd>CRDT</n:CdtDbtInd><n:RltdPties><n:Dbtr><n:Pty><n:Nm>JEZIORO SP. Z O.O.</n:Nm></n:Pty></n:Dbtr><n:DbtrAcct><n:Id><n:IBAN>PL12444400000000000000000103</n:IBAN></n:Id></n:DbtrAcct></n:RltdPties><n:RmtInf><n:Ustrd>FS/2/2027</n:Ustrd></n:RmtInf></n:TxDtls></n:NtryDtls>
+      </n:Ntry>
+      <n:Ntry>
+        <n:Amt Ccy="PLN">50.00</n:Amt><n:CdtDbtInd>DBIT</n:CdtDbtInd><n:Sts><n:Cd>PDNG</n:Cd></n:Sts>
+        <n:BookgDt><n:Dt>2027-01-11</n:Dt></n:BookgDt><n:ValDt><n:Dt>2027-01-10</n:Dt></n:ValDt><n:AcctSvcrRef>PEND</n:AcctSvcrRef>
+        <n:NtryDtls><n:TxDtls><n:Amt Ccy="PLN">50.00</n:Amt><n:CdtDbtInd>DBIT</n:CdtDbtInd><n:RltdPties><n:Cdtr><n:Pty><n:Nm>SKLEP</n:Nm></n:Pty></n:Cdtr><n:CdtrAcct><n:Id><n:IBAN>PL55444400000000000000000105</n:IBAN></n:Id></n:CdtrAcct></n:RltdPties><n:RmtInf><n:Ustrd>blokada</n:Ustrd></n:RmtInf></n:TxDtls></n:NtryDtls>
+      </n:Ntry>
+    </n:Stmt>
+  </n:BkToCstmrStmt>
+</n:Document>

@@ -1,205 +1,233 @@
-import { buildEncryptedToken } from './crypto.js'
+import type { KsefCertificateCredentials } from '@ksefnik/core'
+import { describeStatus } from './api-error.js'
+import { rsaOaepEncrypt } from './crypto.js'
 import { PATHS } from './endpoints.js'
-import { KsefApiError } from './errors.js'
-import type { HttpClient } from './http.js'
+import { KsefApiError, KsefAuthError } from './errors.js'
 import type {
   KsefAuthenticationChallengeResponse,
   KsefAuthenticationInitResponse,
-  KsefAuthenticationOperationStatusResponse,
+  KsefAuthenticationStatusResponse,
   KsefAuthenticationTokenRefreshResponse,
   KsefAuthenticationTokensResponse,
   KsefInitTokenAuthenticationRequest,
+  KsefTokenInfo,
 } from './generated/index.js'
+import type { ApiRequest, HttpClient } from './http.js'
+import type { PublicKeys } from './public-keys.js'
+import { poll } from './retry.js'
+import { readCredentials, signAuthTokenRequest } from './xades.js'
 
-// Local aliases: the contract types are the source of truth; these names
-// are kept for grep-friendliness with the previous hand-written interfaces.
-export type ChallengeResponse = KsefAuthenticationChallengeResponse
-export type AuthenticationTokenResponse = KsefAuthenticationInitResponse
-export type AuthenticationOperationStatusResponse = KsefAuthenticationOperationStatusResponse
-export type RedeemedTokens = KsefAuthenticationTokensResponse
-export type RefreshTokenResponse = KsefAuthenticationTokenRefreshResponse
+export type Credentials = { token: string } | { certificate: KsefCertificateCredentials }
 
-export interface ActiveSession {
-  accessToken: string
-  refreshToken: string
-  accessExpiresAt: Date
-  referenceNumber: string
-}
+/** Renew the access token this long before it expires, so it survives the request. */
+const REFRESH_MARGIN_MS = 60_000
 
-export interface InitSessionInput {
-  nip: string
-  ksefToken: string
-  publicKeyPem: string
-}
-
-const DEFAULT_REFRESH_BUFFER_MS = 60_000
-const AUTH_POLL_MAX_ATTEMPTS = 30
-const AUTH_POLL_DELAY_MS = 1000
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-async function waitForAuthSuccess(
-  http: HttpClient,
-  referenceNumber: string,
-  authenticationToken: string,
-): Promise<void> {
-  for (let attempt = 0; attempt < AUTH_POLL_MAX_ATTEMPTS; attempt++) {
-    const status = await http.request<AuthenticationOperationStatusResponse>({
-      method: 'GET',
-      path: PATHS.authStatus(referenceNumber),
-      headers: { Authorization: `Bearer ${authenticationToken}` },
+function expiry({ validUntil }: KsefTokenInfo): number {
+  const time = Date.parse(validUntil)
+  if (Number.isNaN(time)) {
+    throw new KsefApiError(`KSeF returned an invalid token expiry: ${validUntil}`, {
+      detailCode: 'INVALID_RESPONSE',
     })
-    const code = status.status?.code
-    if (code === 200) return
-    if (typeof code === 'number' && code >= 400) {
-      throw new KsefApiError(
-        `Authentication failed: ${status.status.description}${
-          status.status.details ? ` — ${status.status.details.join('; ')}` : ''
-        }`,
-        code,
-        undefined,
-        'AUTH_FAILED',
-      )
+  }
+  return time
+}
+
+/** KSeF answers 400 when credentials are the problem. Leaves other errors alone. */
+function asAuthError(error: unknown, summary: string, statusCode: number): unknown {
+  if (!(error instanceof KsefApiError) || error.statusCode !== 400) return error
+  const { requestId, detailCode, context } = error
+  return new KsefAuthError(`${summary}. ${error.message}`, {
+    statusCode,
+    requestId,
+    detailCode,
+    context,
+  })
+}
+
+/** Requests on behalf of one login. Keeps its access token fresh. */
+export class ApiSession {
+  readonly expiresAt: Date
+  private access: { token: string; expiresAt: number }
+  private readonly refreshToken: string
+  private refreshing?: Promise<string>
+
+  constructor(
+    private readonly http: HttpClient,
+    readonly referenceNumber: string,
+    tokens: KsefAuthenticationTokensResponse,
+  ) {
+    this.access = { token: tokens.accessToken.token, expiresAt: expiry(tokens.accessToken) }
+    this.refreshToken = tokens.refreshToken.token
+    this.expiresAt = new Date(expiry(tokens.refreshToken))
+  }
+
+  json<T>(request: ApiRequest): Promise<T> {
+    return this.authorized((bearer) => this.http.json<T>({ ...request, bearer }))
+  }
+
+  xml(request: ApiRequest): Promise<string> {
+    return this.authorized((bearer) => this.http.xml({ ...request, bearer }))
+  }
+
+  download(url: string, size: number): Promise<Buffer> {
+    return this.http.download(url, size)
+  }
+
+  /** Ends the login in KSeF. */
+  async revoke(): Promise<void> {
+    await this.http.json({
+      method: 'DELETE',
+      path: PATHS.authSessionCurrent,
+      limit: 'other',
+      // Unlike the access token, it is still valid after a long pause.
+      bearer: this.refreshToken,
+    })
+  }
+
+  private async authorized<T>(call: (bearer: string) => Promise<T>): Promise<T> {
+    const { token, expiresAt } = this.access
+    const bearer = expiresAt - Date.now() > REFRESH_MARGIN_MS ? token : await this.refresh(token)
+    try {
+      return await call(bearer)
+    } catch (error) {
+      if (!(error instanceof KsefAuthError) || error.statusCode !== 401) throw error
+      // A 401 comes before any processing, so even a sent invoice may be repeated.
+      return call(await this.refresh(bearer))
     }
-    await sleep(AUTH_POLL_DELAY_MS)
   }
-  throw new KsefApiError(
-    `Authentication polling timed out after ${AUTH_POLL_MAX_ATTEMPTS} attempts`,
-    undefined,
-    undefined,
-    'AUTH_POLL_TIMEOUT',
-  )
+
+  /** Replaces the `used` access token. Concurrent callers share one request. */
+  private async refresh(used: string): Promise<string> {
+    if (this.access.token !== used) return this.access.token
+    this.refreshing ??= this.requestAccessToken().finally(() => {
+      this.refreshing = undefined
+    })
+    return this.refreshing
+  }
+
+  private async requestAccessToken(): Promise<string> {
+    try {
+      const { accessToken } = await this.http.json<KsefAuthenticationTokenRefreshResponse>({
+        method: 'POST',
+        path: PATHS.authRefresh,
+        limit: 'anonymous',
+        bearer: this.refreshToken,
+      })
+      this.access = { token: accessToken.token, expiresAt: expiry(accessToken) }
+      return accessToken.token
+    } catch (error) {
+      // KSeF reports a revoked login as 400 here; callers log in again on 401.
+      throw asAuthError(error, 'KSeF ended the session', 401)
+    }
+  }
 }
 
-function parseValidUntil(validUntil: string): Date {
-  const d = new Date(validUntil)
-  if (Number.isNaN(d.getTime())) {
-    throw new KsefApiError(
-      `Invalid validUntil timestamp: ${validUntil}`,
-      undefined,
-      undefined,
-      'INVALID_TOKEN_EXPIRY',
-    )
-  }
-  return d
-}
-
-export async function initKsefSession(
-  http: HttpClient,
-  input: InitSessionInput,
-): Promise<ActiveSession> {
-  // NOTE: `/auth/challenge` takes no request body in KSeF 2.0 PR. The endpoint
-  // is unauthenticated and returns a challenge bound to the caller's IP.
-  const challenge = await http.request<ChallengeResponse>({
+async function requestChallenge(http: HttpClient): Promise<KsefAuthenticationChallengeResponse> {
+  const challenge = await http.json<KsefAuthenticationChallengeResponse>({
     method: 'POST',
     path: PATHS.authChallenge,
+    limit: 'anonymous',
   })
-
-  if (!challenge.challenge || typeof challenge.challenge !== 'string') {
-    throw new KsefApiError(
-      'Invalid challenge response: missing challenge field',
-      undefined,
-      undefined,
-      'INVALID_CHALLENGE',
-    )
-  }
-  if (
-    typeof challenge.timestampMs !== 'number' ||
-    !Number.isFinite(challenge.timestampMs) ||
-    challenge.timestampMs <= 0
-  ) {
-    throw new KsefApiError(
-      `Invalid challenge timestampMs: ${JSON.stringify(challenge.timestampMs)}`,
-      undefined,
-      undefined,
-      'INVALID_CHALLENGE_TIMESTAMP',
-    )
-  }
-
-  // Per KSeF 2.0 spec: RSA-OAEP(SHA-256) over `"{ksefToken}|{timestampMs}"`,
-  // where `timestampMs` is the exact integer returned by `/auth/challenge`.
-  const encryptedToken = buildEncryptedToken(
-    input.ksefToken,
-    String(challenge.timestampMs),
-    input.publicKeyPem,
-  )
-
-  const authRequestBody: KsefInitTokenAuthenticationRequest = {
-    challenge: challenge.challenge,
-    contextIdentifier: { type: 'Nip', value: input.nip },
-    encryptedToken,
-  }
-  const authResponse = await http.request<AuthenticationTokenResponse>({
-    method: 'POST',
-    path: PATHS.authKsefToken,
-    body: authRequestBody,
-  })
-
-  // Poll until server-side authentication completes (OCSP/CRL verification).
-  await waitForAuthSuccess(
-    http,
-    authResponse.referenceNumber,
-    authResponse.authenticationToken.token,
-  )
-
-  const redeemed = await http.request<RedeemedTokens>({
-    method: 'POST',
-    path: PATHS.authRedeem,
-    headers: { Authorization: `Bearer ${authResponse.authenticationToken.token}` },
-  })
-
-  return {
-    accessToken: redeemed.accessToken.token,
-    refreshToken: redeemed.refreshToken.token,
-    accessExpiresAt: parseValidUntil(redeemed.accessToken.validUntil),
-    referenceNumber: authResponse.referenceNumber,
-  }
-}
-
-export async function refreshAccessToken(
-  http: HttpClient,
-  session: ActiveSession,
-): Promise<ActiveSession> {
-  const refreshed = await http.request<RefreshTokenResponse>({
-    method: 'POST',
-    path: PATHS.authRefresh,
-    headers: { Authorization: `Bearer ${session.refreshToken}` },
-  })
-
-  return {
-    ...session,
-    accessToken: refreshed.accessToken.token,
-    accessExpiresAt: parseValidUntil(refreshed.accessToken.validUntil),
-  }
-}
-
-export function shouldRefresh(
-  session: ActiveSession,
-  now: Date = new Date(),
-  bufferMs: number = DEFAULT_REFRESH_BUFFER_MS,
-): boolean {
-  return session.accessExpiresAt.getTime() - now.getTime() <= bufferMs
-}
-
-/**
- * Best-effort session revocation. Swallows all errors — revocation failures
- * are never user-actionable and must not mask the real result of the
- * preceding operation (e.g. a successful `fetchInvoices()` should not be
- * turned into a failure because teardown hit a 429 or network blip).
- */
-export async function revokeCurrentSession(
-  http: HttpClient,
-  session: ActiveSession,
-): Promise<void> {
-  try {
-    await http.request<unknown>({
-      method: 'DELETE',
-      path: PATHS.sessionRevokeCurrent,
-      headers: { Authorization: `Bearer ${session.accessToken}` },
+  if (!challenge?.challenge || !Number.isSafeInteger(challenge.timestampMs)) {
+    throw new KsefApiError('KSeF returned an incomplete login challenge', {
+      detailCode: 'INVALID_RESPONSE',
     })
-  } catch {
-    // intentionally swallowed
+  }
+  return challenge
+}
+
+function startTokenLogin(
+  http: HttpClient,
+  keys: PublicKeys,
+  nip: string,
+  ksefToken: string,
+): Promise<KsefAuthenticationInitResponse> {
+  return keys.use('KsefTokenEncryption', async (publicKey) => {
+    const { challenge, timestampMs } = await requestChallenge(http)
+    const body: KsefInitTokenAuthenticationRequest = {
+      challenge,
+      contextIdentifier: { type: 'Nip', value: nip },
+      encryptedToken: rsaOaepEncrypt(Buffer.from(`${ksefToken}|${timestampMs}`), publicKey.key),
+      publicKeyId: publicKey.id,
+    }
+    return http.json<KsefAuthenticationInitResponse>({
+      method: 'POST',
+      path: PATHS.authKsefToken,
+      limit: 'anonymous',
+      body,
+      repeatable: false,
+    })
+  })
+}
+
+async function startCertificateLogin(
+  http: HttpClient,
+  nip: string,
+  certificate: KsefCertificateCredentials,
+): Promise<KsefAuthenticationInitResponse> {
+  const credentials = readCredentials(certificate)
+  const { challenge, timestamp } = await requestChallenge(http)
+  return http.json<KsefAuthenticationInitResponse>({
+    method: 'POST',
+    path: PATHS.authXadesSignature,
+    limit: 'anonymous',
+    // KSeF's own time: a signature from a fast local clock would lie in the future.
+    body: signAuthTokenRequest({ challenge, nip, signingTime: timestamp }, credentials),
+    repeatable: false,
+  })
+}
+
+/** Waits until KSeF has verified the credentials. */
+async function waitForLogin(
+  http: HttpClient,
+  { referenceNumber, authenticationToken }: KsefAuthenticationInitResponse,
+  timeoutMs: number,
+): Promise<void> {
+  const done = await poll(async () => {
+    const { status } = await http.json<KsefAuthenticationStatusResponse>({
+      method: 'GET',
+      path: PATHS.authStatus(referenceNumber),
+      limit: 'anonymous',
+      bearer: authenticationToken.token,
+    })
+    if (status.code === 200) return true
+    if (status.code < 200) return undefined
+    throw new KsefAuthError(`KSeF login failed (${status.code}): ${describeStatus(status)}`, {
+      detailCode: String(status.code),
+      context: { referenceNumber, status },
+    })
+  }, timeoutMs)
+  if (!done) {
+    throw new KsefAuthError(`KSeF did not finish the login within ${timeoutMs / 1000} s`, {
+      detailCode: 'LOGIN_TIMEOUT',
+      context: { referenceNumber },
+    })
+  }
+}
+
+export async function login(
+  http: HttpClient,
+  keys: PublicKeys,
+  nip: string,
+  credentials: Credentials,
+  timeoutMs: number,
+): Promise<ApiSession> {
+  try {
+    const started =
+      'token' in credentials
+        ? await startTokenLogin(http, keys, nip, credentials.token)
+        : await startCertificateLogin(http, nip, credentials.certificate)
+    await waitForLogin(http, started, timeoutMs)
+    const tokens = await http.json<KsefAuthenticationTokensResponse>({
+      method: 'POST',
+      path: PATHS.authRedeem,
+      limit: 'anonymous',
+      bearer: started.authenticationToken.token,
+      // The tokens are handed out once.
+      repeatable: false,
+    })
+    return new ApiSession(http, started.referenceNumber, tokens)
+  } catch (error) {
+    throw asAuthError(error, 'KSeF refused the login', 400)
   }
 }

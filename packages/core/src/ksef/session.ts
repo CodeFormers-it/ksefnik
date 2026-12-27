@@ -8,6 +8,7 @@ const DEFAULT_RENEW_THRESHOLD_MS = 60_000
 
 export class SessionManager {
   private session: KsefSessionState | null = null
+  private pending: Promise<KsefSessionState> | null = null
   private readonly renewThresholdMs: number
 
   constructor(
@@ -18,26 +19,32 @@ export class SessionManager {
     this.renewThresholdMs = opts?.renewThresholdMs ?? DEFAULT_RENEW_THRESHOLD_MS
   }
 
+  /** Returns a usable session. Concurrent callers share one authentication. */
   async ensure(): Promise<KsefSessionState> {
-    if (!this.session) {
-      this.session = await this.client.initSession(this.config)
+    if (this.pending) return this.pending
+    if (this.session && this.session.expiresAt.getTime() - Date.now() >= this.renewThresholdMs) {
       return this.session
     }
 
-    const timeLeft = this.session.expiresAt.getTime() - Date.now()
-    if (timeLeft < this.renewThresholdMs) {
-      await this.close()
-      this.session = await this.client.initSession(this.config)
+    this.session = null
+    this.pending = this.client.initSession(this.config)
+    try {
+      this.session = await this.pending
+      return this.session
+    } finally {
+      this.pending = null
     }
+  }
 
-    return this.session
+  /** Forgets `rejected` after KSeF refused it, unless it was already replaced. */
+  invalidate(rejected: KsefSessionState): void {
+    if (this.session === rejected) this.session = null
   }
 
   async close(): Promise<void> {
-    if (this.session) {
-      await this.client.terminateSession(this.session.token)
-      this.session = null
-    }
+    const session = this.session
+    this.session = null
+    if (session) await this.client.terminateSession(session.token)
   }
 
   get current(): KsefSessionState | null {

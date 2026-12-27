@@ -1,35 +1,51 @@
-import { readFileSync } from 'node:fs'
-import type { BankTransaction, BankStatementParser } from '@ksefnik/shared'
+import { readFile } from 'node:fs/promises'
 import { UnsupportedBankFormatError } from '@ksefnik/shared'
+import type { BankStatement, BankStatementParser } from '@ksefnik/shared'
+import { decodeBankFile } from './encoding.js'
 import { getDefaultParsers } from './parsers/index.js'
 
-export { extractNIPs, extractFirstNIP } from './nip-extractor.js'
-export { detectBankFormat } from './auto-detect.js'
+export { classifyTransaction } from './classify.js'
+export type { TransactionKind } from './classify.js'
+export { decodeBankFile } from './encoding.js'
+export {
+  extractCollectiveIdentifiers,
+  extractKsefNumbers,
+  parseSplitPayment,
+} from './identifiers.js'
+export { extractFirstNIP, extractNIPs } from './nip-extractor.js'
 export * from './parsers/index.js'
 
-export interface ImportBankStatementOpts {
+export interface ParseBankStatementsOpts {
+  /** Tried in order; the first one that recognises the content is used. */
   parsers?: BankStatementParser[]
 }
 
-export async function importBankStatement(
-  filePath: string,
-  opts?: ImportBankStatementOpts,
-): Promise<BankTransaction[]> {
-  const content = readFileSync(filePath, 'utf-8')
-  return importBankStatementFromString(content, opts)
+function findParser(
+  content: string,
+  parsers: readonly BankStatementParser[],
+): BankStatementParser | undefined {
+  return parsers.find((parser) => parser.canParse(content))
 }
 
-export async function importBankStatementFromString(
-  content: string,
-  opts?: ImportBankStatementOpts,
-): Promise<BankTransaction[]> {
-  const parsers = opts?.parsers ?? getDefaultParsers()
+/** Name of the parser that recognises the content, or `null`. */
+export function detectBankFormat(content: string): string | null {
+  return findParser(content, getDefaultParsers())?.bank ?? null
+}
 
-  for (const parser of parsers) {
-    if (await parser.canParse(content)) {
-      return parser.parse(content)
-    }
-  }
+/** Pass bytes whenever possible: only then can the encoding be detected. */
+export function parseBankStatements(
+  content: string | Uint8Array,
+  opts?: ParseBankStatementsOpts,
+): BankStatement[] {
+  const text = typeof content === 'string' ? content : decodeBankFile(content)
+  const parser = findParser(text, opts?.parsers ?? getDefaultParsers())
+  if (!parser) throw new UnsupportedBankFormatError('unknown')
+  return parser.parse(text)
+}
 
-  throw new UnsupportedBankFormatError('unknown')
+export async function readBankStatements(
+  filePath: string,
+  opts?: ParseBankStatementsOpts,
+): Promise<BankStatement[]> {
+  return parseBankStatements(await readFile(filePath), opts)
 }

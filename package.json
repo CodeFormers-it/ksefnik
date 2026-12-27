@@ -3,19 +3,19 @@
   "private": true,
   "packageManager": "pnpm@9.15.4",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
-    "dev": "pnpm -r dev",
+    "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "test": "vitest",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",
-    "build:binary": "node apps/build/build.ts"
+    "build:binary": "node apps/build/build.mjs"
   },
   "devDependencies": {
-    "vitest": "^3.2",
-    "typescript": "^5.7",
-    "prettier": "^3.4"
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
   }
 }

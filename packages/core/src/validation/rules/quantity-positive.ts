@@ -6,14 +6,17 @@ export const quantityPositiveRule: ValidationRule = {
   validate(invoice: Invoice): ValidationResult[] {
     if (!invoice.lineItems?.length) return [{ valid: true, rule: 'quantity-positive' }]
 
+    // A correction lists differences, or the state before and after.
+    const isCorrection = invoice.grossAmount < 0 || /kor/i.test(invoice.invoiceType ?? '')
     const results: ValidationResult[] = []
     for (const item of invoice.lineItems) {
       if (item.quantity === undefined) continue
+      const valid = item.quantity > 0 || isCorrection
       results.push({
-        valid: item.quantity > 0,
+        valid,
         rule: 'quantity-positive',
         field: `lineItems[${item.lineNumber}].quantity`,
-        message: item.quantity <= 0 ? `Quantity must be positive: ${item.quantity}` : undefined,
+        message: !valid ? `Quantity must be positive: ${item.quantity}` : undefined,
         value: item.quantity,
       })
     }

@@ -1,59 +1,59 @@
-import type { ReconciliationPass, MatchingContext, MatchResult } from '@ksefnik/shared'
-import { clampConfidence } from '../scoring.js'
+import type { MatchResult, ReconciliationPass } from '@ksefnik/shared'
+import { assignUnique, isWithin, timingOf } from '../assignment.js'
+import type { Candidate } from '../assignment.js'
+import { counterpartyNameOf, scopeOf } from '../scope.js'
 
+const MAX_DAYS = 30
+/** Kinds of movement that may pay an invoice although nothing says which one. */
+const PAYING_KINDS = new Set(['transfer', 'card', 'other'])
+
+/**
+ * Amount and date, supported by the first word of the name (`OVHcloud`,
+ * `www.dhl24.pl`) or, when the counterparty is unknown, by nothing else.
+ */
 export const proximityPass: ReconciliationPass = {
   name: 'proximity',
   order: 500,
 
-  async run(context: MatchingContext): Promise<MatchResult[]> {
-    const results: MatchResult[] = []
-    const usedTxIds = new Set<string>()
-
+  async run(context): Promise<MatchResult[]> {
+    const scope = scopeOf(context)
+    const branded: Candidate[] = []
+    const unknown: Candidate[] = []
     for (const invoice of context.invoices) {
-      const target = invoice.grossAmount
-      const minAmount = Math.floor(target * 0.95)
-      const maxAmount = Math.ceil(target * 1.05)
-      const referenceDate = invoice.dueDate ?? invoice.issueDate
-
-      let bestMatch: { txId: string; confidence: number; reasons: string[] } | null = null
-
+      const view = scope.view(invoice)
       for (const tx of context.transactions) {
-        if (usedTxIds.has(tx.id)) continue
+        if (tx.amount !== view.expected || !scope.isPossible(view, tx)) continue
+        if (!PAYING_KINDS.has(scope.kind(tx))) continue
+        // Evidence that survived the earlier passes was ambiguous.
+        if (scope.counterparty(view, tx) || scope.namesAnotherInvoice(view, tx)) continue
 
-        const absAmount = Math.abs(tx.amount)
-        if (absAmount < minAmount || absAmount > maxAmount) continue
-
-        const daysDiff = Math.abs(
-          (new Date(tx.date).getTime() - new Date(referenceDate).getTime()) / (1000 * 60 * 60 * 24),
-        )
-        if (daysDiff > 30) continue
-
-        const proximityFactor = 1 - daysDiff / 30
-        const confidence = clampConfidence(50 + 20 * proximityFactor)
-
-        if (!bestMatch || confidence > bestMatch.confidence) {
-          bestMatch = {
-            txId: tx.id,
-            confidence,
-            reasons: [
-              `Amount within 5%: invoice ${target}, transaction ${absAmount}`,
-              `Date proximity: ${Math.round(daysDiff)} days apart`,
-            ],
-          }
+        const timing = timingOf(view, tx)
+        const closeness = 1 - Math.min(timing.toDueDate, MAX_DAYS) / MAX_DAYS
+        const amount = `Exact amount: ${tx.amount}`
+        const brand = scope.brand(view, tx)
+        if (brand && isWithin(timing, 14, MAX_DAYS)) {
+          branded.push({
+            view,
+            tx,
+            confidence: 60 + 15 * closeness,
+            reasons: [amount, `"${brand}" appears in the payment`],
+          })
+          continue
         }
-      }
-
-      if (bestMatch) {
-        results.push({
-          invoiceId: invoice.id,
-          transactionId: bestMatch.txId,
-          confidence: bestMatch.confidence,
-          reasons: bestMatch.reasons,
+        // Two known names that are not similar speak against the pair.
+        const namesDiffer = view.counterpartyName && counterpartyNameOf(tx)
+        if (invoice.paid || namesDiffer || !isWithin(timing, 3, MAX_DAYS)) continue
+        unknown.push({
+          view,
+          tx,
+          confidence: 50 + 15 * closeness,
+          reasons: [amount, `Counterparty unknown, ${timing.toDueDate} day(s) from the due date`],
         })
-        usedTxIds.add(bestMatch.txId)
       }
     }
-
-    return results
+    const results = assignUnique(branded)
+    const taken = new Set(results.flatMap((r) => [r.invoiceId, r.transactionId]))
+    const free = unknown.filter(({ view, tx }) => !taken.has(view.invoice.id) && !taken.has(tx.id))
+    return [...results, ...assignUnique(free)]
   },
 }

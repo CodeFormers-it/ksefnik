@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data: <Ntry>not an entry</Ntry> -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02">
+  <BkToCstmrStmt>
+    <GrpHdr><MsgId>MSG-2027-1</MsgId><CreDtTm>2027-01-31T20:00:00</CreDtTm></GrpHdr>
+    <Stmt>
+      <Id>2027-1</Id>
+      <ElctrncSeqNb>1</ElctrncSeqNb>
+      <FrToDt><FrDtTm>2027-01-01T00:00:00</FrDtTm><ToDtTm>2027-01-31T23:59:59</ToDtTm></FrToDt>
+      <Acct><Id><IBAN>PL68111100000000000000000001</IBAN></Id><Ccy>PLN</Ccy></Acct>
+      <Bal><Tp><CdOrPrtry><Cd>OPBD</Cd></CdOrPrtry></Tp><Amt Ccy="PLN">10000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2027-01-01</Dt></Dt></Bal>
+      <Bal><Tp><CdOrPrtry><Cd>CLBD</Cd></CdOrPrtry></Tp><Amt Ccy="PLN">9247.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>2027-01-31</Dt></Dt></Bal>
+      <Ntry>
+        <Amt Ccy="PLN">1230.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2027-01-11</Dt></BookgDt><ValDt><Dt>2027-01-10</Dt></ValDt><AcctSvcrRef>REF1</AcctSvcrRef>
+        <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>FIRMA TESTOWA SP. Z O.O.</Nm><PstlAdr><AdrLine>UL. LEŚNA 12</AdrLine></PstlAdr></Dbtr><DbtrAcct><Id><IBAN>PL68111100000000000000000001</IBAN></Id></DbtrAcct><Cdtr><Nm>ZIELONY DĄB SP. Z O.O.</Nm><PstlAdr><AdrLine>UL. LEŚNA 12</AdrLine></PstlAdr></Cdtr><CdtrAcct><Id><IBAN>PL72333300000000000000000101</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>7000000015-20270105-0A1B2C3D4E5F-B2</Ustrd><Ustrd>usluga styczen</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="PLN">492.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><RvslInd>true</RvslInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2027-01-11</Dt></BookgDt><ValDt><Dt>2027-01-10</Dt></ValDt><AcctSvcrRef>REF2</AcctSvcrRef>
+        <NtryDtls><TxDtls><RltdPties><Dbtr><Nm>FIRMA TESTOWA SP. Z O.O.</Nm><PstlAdr><AdrLine>UL. LEŚNA 12</AdrLine></PstlAdr></Dbtr><DbtrAcct><Id><IBAN>PL68111100000000000000000001</IBAN></Id></DbtrAcct><Cdtr><Nm>RUDY LIS S.A.</Nm><PstlAdr><AdrLine>UL. LEŚNA 12</AdrLine></PstlAdr></Cdtr><CdtrAcct><Id><IBAN>PL45333300000000000000000102</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>Zwrot przelewu</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+      <Ntry>
+        <Amt Ccy="PLN">15.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2027-01-11</Dt></BookgDt><ValDt><Dt>2027-01-10</Dt></ValDt><AcctSvcrRef>REF3</AcctSvcrRef>
+        <NtryDtls><TxDtls><Refs><EndToEndId>NOTPROVIDED</EndToEndId></Refs></TxDtls></NtryDtls><AddtlNtryInf>Opłata za prowadzenie rachunku</AddtlNtryInf>
+      </Ntry>
+    </Stmt>
+  </BkToCstmrStmt>
+</Document>

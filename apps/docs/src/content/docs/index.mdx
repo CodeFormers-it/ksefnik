@@ -1,18 +1,25 @@
 ---
 title: ksefnik
-description: TypeScript SDK do uzgadniania faktur KSeF z przelewami bankowymi
+description: Otwarte narzędzia do KSeF 2.0 dla TypeScript i Node.js. Pobierają faktury, dopasowują je do przelewów i pokazują, czego brakuje do zamknięcia miesiąca.
 template: splash
+head:
+  - tag: title
+    content: "ksefnik: faktury z KSeF i wyciągi bankowe w jednym miejscu"
+  - tag: meta
+    attrs:
+      property: og:title
+      content: "ksefnik: faktury z KSeF i wyciągi bankowe w jednym miejscu"
 hero:
   image:
     file: ../../assets/ksefnik-logo.png
-  tagline: "Open-source TypeScript SDK do automatycznego uzgadniania faktur KSeF z wyciągami bankowymi. 6-etapowy pipeline. 5 formatów bankowych. Zero konfiguracji."
+  tagline: "Faktury z KSeF i wyciągi bankowe w jednym miejscu. Otwarte narzędzia dla TypeScript i Node.js: serwer MCP dla agentów AI, program w terminalu i biblioteka."
   actions:
     - text: Szybki start
       link: /wprowadzenie/szybki-start/
       icon: right-arrow
       variant: primary
-    - text: Referencja API
-      link: /referencja/create-ksefnik/
+    - text: Czym jest ksefnik
+      link: /wprowadzenie/czym-jest-ksefnik/
       variant: minimal
     - text: GitHub
       link: https://github.com/CodeFormers-it/ksefnik
@@ -20,38 +27,40 @@ hero:
       variant: minimal
 ---
 
+import { Icon } from '@astrojs/starlight/components'
+
 <div class="features-grid">
-  <a href="/silnik-uzgadniania/jak-dziala-pipeline/" class="feature-card feature-card--pipeline">
+  <a href="/przewodniki/zamkniecie-miesiaca/" class="feature-card feature-card--pipeline">
     <div class="feature-card__bg"></div>
     <div class="feature-card__gradient"></div>
     <div class="feature-card__glow"></div>
     <div class="feature-card__content">
-      <div class="feature-card__icon">⚡</div>
-      <h3>Silnik uzgadniania</h3>
-      <p>6-etapowy pipeline dopasowania faktur do przelewów — od pewnego dopasowania po numerze KSeF, przez NIP i numer faktury, aż po fuzzy matching i proximity.</p>
-      <span class="feature-card__cta">Sprawdź pipeline →</span>
+      <div class="feature-card__icon"><Icon name="approve-check-circle" size="2rem" /></div>
+      <h3>Raport miesiąca</h3>
+      <p>Dopasowuje faktury do operacji bankowych i podaje powód każdego dopasowania. Pokazuje płatności bez faktury, faktury bez płatności i dni bez wyciągu.</p>
+      <span class="feature-card__cta">Zamknij miesiąc →</span>
     </div>
   </a>
-  <a href="/parsery-bankowe/obslugiwane-formaty/" class="feature-card feature-card--parsers">
+  <a href="/bank/formaty/" class="feature-card feature-card--parsers">
     <div class="feature-card__bg"></div>
     <div class="feature-card__gradient"></div>
     <div class="feature-card__glow"></div>
     <div class="feature-card__content">
-      <div class="feature-card__icon">🏦</div>
-      <h3>Parsery bankowe</h3>
-      <p>MT940, mBank, ING, PKO BP, Santander — automatyczna detekcja formatu. Podaj plik, ksefnik rozpozna bank i sparsuje transakcje.</p>
+      <div class="feature-card__icon"><Icon name="document" size="2rem" /></div>
+      <h3>Wyciągi bankowe</h3>
+      <p>Czyta MT940, CAMT.052, CAMT.053 oraz CSV z mBanku, ING, PKO BP i Santandera. Format i kodowanie rozpoznaje sam.</p>
       <span class="feature-card__cta">Zobacz formaty →</span>
     </div>
   </a>
-  <a href="/walidacja/mechanizm/" class="feature-card feature-card--validation">
+  <a href="/przewodniki/platnosci-2027/" class="feature-card feature-card--validation">
     <div class="feature-card__bg"></div>
     <div class="feature-card__gradient"></div>
     <div class="feature-card__glow"></div>
     <div class="feature-card__content">
-      <div class="feature-card__icon">✅</div>
-      <h3>20 reguł walidacji</h3>
-      <p>NIP, kwoty brutto/netto/VAT, daty, duplikaty, spójność danych. Gotowe raporty z listą błędów na każdej fakturze.</p>
-      <span class="feature-card__cta">Poznaj reguły →</span>
+      <div class="feature-card__icon"><Icon name="warning" size="2rem" /></div>
+      <h3>Numer KSeF w przelewach</h3>
+      <p>Wskazuje przelewy bez numeru KSeF i przygotowuje plik przelewów z numerami w tytułach. Importujesz go i podpisujesz w banku.</p>
+      <span class="feature-card__cta">Płatności od 2027 →</span>
     </div>
   </a>
   <a href="/mcp/konfiguracja/" class="feature-card feature-card--mcp">
@@ -59,16 +68,16 @@ hero:
     <div class="feature-card__gradient"></div>
     <div class="feature-card__glow"></div>
     <div class="feature-card__content">
-      <div class="feature-card__icon">🤖</div>
+      <div class="feature-card__icon"><Icon name="puzzle" size="2rem" /></div>
       <h3>Serwer MCP</h3>
-      <p>9 narzędzi dla Claude, Cursor i Windsurf. Uzgadniaj faktury i importuj wyciągi bezpośrednio z poziomu AI.</p>
-      <span class="feature-card__cta">Konfiguruj AI →</span>
+      <p>Działa z Claude Code, Claude Desktop i Cursorem. Agent może poprosić o wysłanie faktury, ale decyduje właściciel, kodem PIN.</p>
+      <span class="feature-card__cta">Skonfiguruj agenta →</span>
     </div>
   </a>
 </div>
 
 <style>{`
-  /* ——— Grid ——— */
+  /* Grid */
   .features-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -80,7 +89,7 @@ hero:
     .features-grid { grid-template-columns: 1fr; }
   }
 
-  /* ——— Card base ——— */
+  /* Card base */
   .feature-card {
     --card-accent: #3b82f6;
     position: relative;
@@ -104,7 +113,7 @@ hero:
       0 0 30px -5px color-mix(in srgb, var(--card-accent) 25%, transparent);
   }
 
-  /* ——— Background image layer ——— */
+  /* Background image layer */
   .feature-card__bg {
     position: absolute;
     inset: 0;
@@ -119,7 +128,7 @@ hero:
     transform: scale(1.1);
   }
 
-  /* ——— Gradient overlay ——— */
+  /* Gradient overlay */
   .feature-card__gradient {
     position: absolute;
     inset: 0;
@@ -130,7 +139,7 @@ hero:
     opacity: 1;
   }
 
-  /* ——— Corner glow on hover ——— */
+  /* Corner glow on hover */
   .feature-card__glow {
     position: absolute;
     top: -40%;
@@ -148,7 +157,7 @@ hero:
     opacity: 0.12;
   }
 
-  /* ——— Content ——— */
+  /* Content */
   .feature-card__content {
     position: relative;
     padding: 1.5rem;
@@ -190,7 +199,7 @@ hero:
     transform: translateX(0);
   }
 
-  /* ——— Per-card accents ——— */
+  /* Per-card accents */
   .feature-card--pipeline {
     --card-accent: #3b82f6;
   }
@@ -231,7 +240,7 @@ hero:
     background: linear-gradient(135deg, rgba(139, 92, 246, 0.06) 0%, transparent 60%);
   }
 
-  /* ——— Dark mode adjustments ——— */
+  /* Dark mode adjustments */
   :root[data-theme='dark'] .feature-card {
     border-color: rgba(148, 163, 184, 0.1);
     background: rgba(15, 23, 42, 0.5);
@@ -249,7 +258,7 @@ hero:
     opacity: 1;
   }
 
-  /* ——— Light mode adjustments ——— */
+  /* Light mode adjustments */
   :root[data-theme='light'] .feature-card {
     background: rgba(255, 255, 255, 0.7);
     border-color: rgba(148, 163, 184, 0.2);
@@ -267,43 +276,48 @@ hero:
   }
 `}</style>
 
-## ⚡ SDK (TypeScript)
-
-```typescript
-import { createKsefnik } from '@ksefnik/core'
-import { createKsefSimulator } from '@ksefnik/simulator'
-
-const { adapter } = createKsefSimulator({
-  scenario: 'happy-path',
-  invoices,
-})
-
-const ksef = createKsefnik({
-  config: { nip: '5213456784', environment: 'test' },
-  adapter,
-})
-
-const txs = await ksef.bank.importFromString(csv)
-const report = await ksef.reconciliation.run(invoices, txs)
-// → matchedCount: 10, confidence: 95%
-```
-
-## 🤖 MCP (Claude Code)
+## W terminalu
 
 ```bash
-claude mcp add ksefnik -- npx -y @ksefnik/mcp
+npm install -g @ksefnik/cli
+export KSEF_NIP=5213456784 KSEF_ENV=production KSEF_TOKEN_FILE=~/.ksefnik/token
+
+ksefnik month 2027-01 --bank wyciagi/*.sta
 ```
 
-```
-> Ty: Zaimportuj wyciąg z pliku wyciag-mbank.csv
->     i sprawdź które faktury nie mają przelewu.
+## W kodzie
 
-Claude: Zaimportowałem 15 transakcji z mBanku.
-        Po uzgadnianiu 12 faktur ma dopasowany
-        przelew (średnia pewność 93%).
+```ts
+import { readFileSync } from 'node:fs'
+import { createKsefnik } from '@ksefnik/core'
+import { createHttpAdapter } from '@ksefnik/http'
 
-        3 faktury bez przelewu:
-        • FV/2026/03/012 — 4 500 PLN (ACME sp. z o.o.)
-        • FV/2026/03/018 — 1 230 PLN (TechSoft)
-        • FV/2026/03/021 — 8 900 PLN (DataCorp)
+const nip = '5213456784'
+const environment = 'production'
+
+const adapter = createHttpAdapter({ nip, environment, token: process.env.KSEF_TOKEN! })
+const ksef = createKsefnik({ config: { nip, environment }, adapter })
+
+await ksef.invoices.fetch({ from: '2026-12-01', to: '2027-02-28', includeXml: true })
+await ksef.bank.import(readFileSync('wyciag.sta'))
+
+const report = await ksef.reconciliation.month('2027-01')
+console.log(report.paymentsWithoutInvoice.length, report.unpaidCosts.length)
 ```
+
+## Z agentem AI
+
+Po [dodaniu serwera MCP](/mcp/konfiguracja/) rozmowa może wyglądać tak (dane są zmyślone):
+
+```text
+Ty:     Wczytaj wyciąg 01.sta i pokaż, czego brakuje do zamknięcia stycznia.
+
+Claude: Wyciąg obejmuje cały styczeń, 2 operacje.
+        Bez faktury: 99,00 zł, GAMMA SA, abonament za program, 20 stycznia.
+        Nieopłacona: FV/3/2027, Beta Sp. z o.o., 492,00 zł.
+        Przelew za FV/12/2026 z 18 stycznia nie ma numeru KSeF w tytule.
+```
+
+## Czego nie robi
+
+Nie tworzy XML faktury z danych, nie obsługuje wysyłki wsadowej ani trybów offline i nie zarządza uprawnieniami w KSeF. Pełna lista jest na stronie [Czym jest ksefnik](/wprowadzenie/czym-jest-ksefnik/#czego-nie-robi).

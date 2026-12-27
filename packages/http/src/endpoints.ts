@@ -6,13 +6,12 @@ export const ENDPOINTS = {
 
 export type KsefEnvironment = keyof typeof ENDPOINTS
 
-const SAFE_REF_RE = /^[A-Za-z0-9_-]{1,128}$/
+const SAFE_REFERENCE = /^[A-Za-z0-9_-]{1,128}$/
 
-function assertSafeReference(value: string, field: string): string {
-  if (!SAFE_REF_RE.test(value)) {
-    throw new Error(
-      `Invalid ${field}: must match ${SAFE_REF_RE.toString()} (got: ${JSON.stringify(value)})`,
-    )
+/** Keeps caller input from changing the request path. */
+function reference(value: string, field: string): string {
+  if (!SAFE_REFERENCE.test(value)) {
+    throw new Error(`Invalid ${field}: expected 1-128 letters, digits, "-" or "_"`)
   }
   return value
 }
@@ -20,20 +19,28 @@ function assertSafeReference(value: string, field: string): string {
 export const PATHS = {
   authChallenge: '/auth/challenge',
   authKsefToken: '/auth/ksef-token',
+  authXadesSignature: '/auth/xades-signature',
   authStatus: (referenceNumber: string): string =>
-    `/auth/${assertSafeReference(referenceNumber, 'referenceNumber')}`,
+    `/auth/rev2/${reference(referenceNumber, 'referenceNumber')}`,
   authRedeem: '/auth/token/redeem',
   authRefresh: '/auth/token/refresh',
-  sessionsList: '/auth/sessions',
-  sessionRevokeCurrent: '/auth/sessions/current',
-  sessionRevokeByRef: (referenceNumber: string): string =>
-    `/auth/sessions/${assertSafeReference(referenceNumber, 'referenceNumber')}`,
-  queryMetadata: '/invoices/query/metadata',
-  invoiceByKsefNumber: (ksefNumber: string): string =>
-    `/invoices/ksef/${assertSafeReference(ksefNumber, 'ksefNumber')}`,
-  invoiceStatus: (sessionRef: string, invoiceRef: string): string =>
-    `/sessions/${assertSafeReference(sessionRef, 'sessionReferenceNumber')}/invoices/${assertSafeReference(invoiceRef, 'invoiceReferenceNumber')}`,
-  invoiceUpoByKsefNumber: (sessionRef: string, ksefNumber: string): string =>
-    `/sessions/${assertSafeReference(sessionRef, 'sessionReferenceNumber')}/invoices/ksef/${assertSafeReference(ksefNumber, 'ksefNumber')}/upo`,
+  authSessionCurrent: '/auth/sessions/current',
   publicKeyCertificates: '/security/public-key-certificates',
+  invoiceMetadata: '/invoices/query/metadata',
+  invoiceByKsefNumber: (ksefNumber: string): string =>
+    `/invoices/ksef/${reference(ksefNumber, 'ksefNumber')}`,
+  invoiceExports: '/invoices/exports',
+  invoiceExport: (referenceNumber: string): string =>
+    `/invoices/exports/${reference(referenceNumber, 'referenceNumber')}`,
+  onlineSessions: '/sessions/online',
+  onlineSessionInvoices: (session: string): string =>
+    `/sessions/online/${reference(session, 'sessionReference')}/invoices`,
+  onlineSessionClose: (session: string): string =>
+    `/sessions/online/${reference(session, 'sessionReference')}/close`,
+  sessionInvoices: (session: string): string =>
+    `/sessions/${reference(session, 'sessionReference')}/invoices`,
+  sessionInvoice: (session: string, invoice: string): string =>
+    `/sessions/${reference(session, 'sessionReference')}/invoices/${reference(invoice, 'invoiceReference')}`,
+  invoiceUpo: (session: string, ksefNumber: string): string =>
+    `/sessions/${reference(session, 'sessionReference')}/invoices/ksef/${reference(ksefNumber, 'ksefNumber')}/upo`,
 } as const

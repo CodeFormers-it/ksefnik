@@ -3,6 +3,7 @@ node_modules
 
 # Build output
 dist
+dist-bin
 *.tsbuildinfo
 .astro
 
@@ -12,6 +13,8 @@ coverage
 # Database
 *.sqlite
 *.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
 
 # OS
 .DS_Store
