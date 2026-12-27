@@ -7,10 +7,10 @@
   },
   "dependencies": {
     "@ksefnik/core": "workspace:*",
-    "@ksefnik/simulator": "workspace:*",
-    "@ksefnik/shared": "workspace:*"
+    "@ksefnik/shared": "workspace:*",
+    "@ksefnik/simulator": "workspace:*"
   },
   "devDependencies": {
-    "tsx": "^4.19"
+    "tsx": "^4.23.16"
   }
 }

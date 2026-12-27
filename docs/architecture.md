@@ -1,5 +1,7 @@
 # Architektura ksefnik (open-source)
 
+> Zapis decyzji z marca 2026 r. Stan obecny opisują [README](../README.md) i https://docs.ksefnik.pl/.
+
 > Status: **decyzja** | Data: 2026-03-29
 
 ---
