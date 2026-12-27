@@ -1,17 +1,15 @@
 import type { BankStatementParser } from '@ksefnik/shared'
-import { Mt940Parser } from './mt940.parser.js'
-import { MbankParser } from './mbank.parser.js'
+import { CamtParser } from './camt.parser.js'
 import { IngParser } from './ing.parser.js'
+import { MbankParser } from './mbank.parser.js'
+import { Mt940Parser } from './mt940.parser.js'
 import { PkoParser } from './pko.parser.js'
 import { SantanderParser } from './santander.parser.js'
 
-export { Mt940Parser } from './mt940.parser.js'
-export { MbankParser } from './mbank.parser.js'
-export { IngParser } from './ing.parser.js'
-export { PkoParser } from './pko.parser.js'
-export { SantanderParser } from './santander.parser.js'
+export { CamtParser, IngParser, MbankParser, Mt940Parser, PkoParser, SantanderParser }
 
-const defaultParsers: BankStatementParser[] = [
+const defaultParsers: readonly BankStatementParser[] = [
+  new CamtParser(),
   new Mt940Parser(),
   new MbankParser(),
   new IngParser(),
@@ -20,5 +18,5 @@ const defaultParsers: BankStatementParser[] = [
 ]
 
 export function getDefaultParsers(): BankStatementParser[] {
-  return defaultParsers
+  return [...defaultParsers]
 }

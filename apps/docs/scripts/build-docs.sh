@@ -7,7 +7,7 @@ CONTENT_DIR="$DOCS_DIR/src/content/docs"
 
 # If PRO_REPO_TOKEN is set, clone ksefnik-pro and merge its docs content
 if [ -n "${PRO_REPO_TOKEN:-}" ]; then
-  echo "🔑 PRO_REPO_TOKEN detected — fetching pro documentation..."
+  echo "PRO_REPO_TOKEN detected, fetching pro documentation..."
   PRO_TMP=$(mktemp -d)
   trap "rm -rf $PRO_TMP" EXIT
 
@@ -15,14 +15,14 @@ if [ -n "${PRO_REPO_TOKEN:-}" ]; then
 
   PRO_CONTENT="$PRO_TMP/docs/content"
   if [ -d "$PRO_CONTENT" ]; then
-    echo "📦 Merging pro docs into content directory..."
+    echo "Merging pro docs into content directory..."
     cp -r "$PRO_CONTENT"/* "$CONTENT_DIR/"
-    echo "✅ Pro docs merged successfully"
+    echo "Pro docs merged"
   else
-    echo "⚠️  No docs/content/ directory found in ksefnik-pro — skipping"
+    echo "No docs/content/ directory found in ksefnik-pro, skipping"
   fi
 else
-  echo "ℹ️  No PRO_REPO_TOKEN — building public docs only"
+  echo "No PRO_REPO_TOKEN, building public docs only"
 fi
 
 # Build Astro site

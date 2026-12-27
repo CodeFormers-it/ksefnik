@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data: <Ntry>not an entry</Ntry> -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.02">
+  <BkToCstmrAcctRpt>
+    <GrpHdr><MsgId>MSG-R2</MsgId><CreDtTm>2027-01-31T20:00:00</CreDtTm></GrpHdr>
+    <Rpt>
+      <Id>R2</Id>
+      <ElctrncSeqNb>6</ElctrncSeqNb>
+      <FrToDt><FrDtTm>2027-01-01T00:00:00</FrDtTm><ToDtTm>2027-01-31T23:59:59</ToDtTm></FrToDt>
+      <Acct><Id><IBAN>PL68111100000000000000000001</IBAN></Id><Ccy>PLN</Ccy></Acct>
+      <Ntry>
+        <Amt Ccy="PLN">492.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts>
+        <BookgDt><Dt>2027-01-11</Dt></BookgDt><ValDt><Dt>2027-01-10</Dt></ValDt><AcctSvcrRef>REF10</AcctSvcrRef>
+        <NtryDtls><TxDtls><RltdPties><Cdtr><Nm>RUDY LIS S.A.</Nm><PstlAdr><AdrLine>UL. LEŚNA 12</AdrLine></PstlAdr></Cdtr><CdtrAcct><Id><IBAN>PL45333300000000000000000102</IBAN></Id></CdtrAcct></RltdPties><RmtInf><Ustrd>7000000127-20270108-1122334455AA-51</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+    </Rpt>
+  </BkToCstmrAcctRpt>
+</Document>

@@ -1,7 +1,7 @@
 {
   "name": "@ksefnik/simulator",
-  "version": "0.4.0",
-  "description": "Offline KSeF mock server for testing and development without hitting the real Ministry of Finance API",
+  "version": "0.5.0",
+  "description": "In-memory KSeF stand-in for tests: no network, no token, failure scenarios included",
   "license": "MIT",
   "author": "CodeFormers",
   "homepage": "https://ksefnik.pl",
@@ -16,7 +16,6 @@
     "ksef-mock",
     "ksef-simulator",
     "ksef-test",
-    "ksef-sandbox",
     "ksef-sdk",
     "ksef-2",
     "e-invoice",
@@ -33,12 +32,12 @@
     "mock",
     "simulator",
     "testing",
-    "test-harness",
-    "offline",
-    "vitest",
-    "ci"
+    "offline"
   ],
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
@@ -63,10 +62,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ksefnik/shared": "workspace:^",
-    "@ksefnik/core": "workspace:^"
+    "@ksefnik/core": "workspace:^",
+    "@ksefnik/shared": "workspace:^"
   },
   "devDependencies": {
-    "typescript": "^5.7"
+    "typescript": "^5.9.3"
   }
 }

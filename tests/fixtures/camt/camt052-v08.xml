@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Invented data: <Ntry>not an entry</Ntry> -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.052.001.08">
+  <BkToCstmrAcctRpt>
+    <GrpHdr><MsgId>MSG-R1</MsgId><CreDtTm>2027-01-31T20:00:00</CreDtTm></GrpHdr>
+    <Rpt>
+      <Id>R1</Id>
+      <ElctrncSeqNb>5</ElctrncSeqNb>
+      <FrToDt><FrDtTm>2027-01-01T00:00:00</FrDtTm><ToDtTm>2027-01-31T23:59:59</ToDtTm></FrToDt>
+      <Acct><Id><IBAN>PL68111100000000000000000001</IBAN></Id><Ccy>PLN</Ccy></Acct>
+      <Ntry>
+        <Amt Ccy="PLN">2500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts>
+        <BookgDt><Dt>2027-01-11</Dt></BookgDt><ValDt><Dt>2027-01-10</Dt></ValDt><AcctSvcrRef>REF9</AcctSvcrRef>
+        <NtryDtls><TxDtls><Amt Ccy="PLN">2500.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><RltdPties><Dbtr><Pty><Nm>JEZIORO SP. Z O.O.</Nm><Id><OrgId><Othr><Id>7000000239</Id></Othr></OrgId></Id></Pty></Dbtr><DbtrAcct><Id><IBAN>PL12444400000000000000000103</IBAN></Id></DbtrAcct></RltdPties><RmtInf><Ustrd>FV/1/01/2027</Ustrd></RmtInf></TxDtls></NtryDtls>
+      </Ntry>
+    </Rpt>
+  </BkToCstmrAcctRpt>
+</Document>

@@ -13,9 +13,17 @@ export type paths = {
         };
         /**
          * Pobranie statusu uwierzytelniania
-         * @description Sprawdza bieżący status operacji uwierzytelniania dla podanego tokena.
+         * @deprecated
+         * @description **Wycofanie:** operacja jest przestarzała i zostanie wycofana 15.06.2027. Zastępuje ją nowa rewizja: [`GET /auth/rev2/{referenceNumber}`](/docs/v2/index.html#tag/Uzyskiwanie-dostepu/paths/~1auth~1rev2~1%7BreferenceNumber%7D/get).
+         *
+         *     Sprawdza bieżący status operacji uwierzytelniania dla podanego tokena.
          *
          *     Sposób uwierzytelnienia: `AuthenticationToken` otrzymany przy rozpoczęciu operacji uwierzytelniania.
+         *     Operacja jest dostępna przez 7 dni.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -32,6 +40,11 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -45,10 +58,15 @@ export type paths = {
                  */
                 400: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -69,18 +87,46 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "title": "Gone",
+                         *       "status": 410,
+                         *       "instance": "{{uri_path}}",
+                         *       "detail": "Operacja wygasła i nie jest już dostępna.",
+                         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00",
+                         *       "traceId": "673843e023c432286660bc0501a3af44"
+                         *     }
+                         */
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
                         "Retry-After"?: components["schemas"]["RetryAfter"];
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -105,6 +151,10 @@ export type paths = {
         /**
          * Inicjalizacja uwierzytelnienia
          * @description Generuje unikalny challenge wymagany w kolejnym kroku operacji uwierzytelnienia.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -118,6 +168,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -138,12 +189,13 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
@@ -152,6 +204,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -178,6 +231,10 @@ export type paths = {
          *     Token KSeF wraz z timestampem ze wcześniej wygenerowanego challenge'a (w formacie ```token|timestamp```) powinien zostać zaszyfrowany dedykowanym do tego celu kluczem publicznym.
          *     - Timestamp powinien zostać przekazany jako **liczba milisekund od 1 stycznia 1970 roku (Unix timestamp)**.
          *     - Algorytm szyfrowania: **RSA-OAEP (z użyciem SHA-256 jako funkcji skrótu)**.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -195,7 +252,8 @@ export type paths = {
                      *         "type": "Nip",
                      *         "value": "5265877635"
                      *       },
-                     *       "encryptedToken": "..."
+                     *       "encryptedToken": "...",
+                     *       "publicKeyId": "QIoAK/Yc3s27Z4t3SZY4Mhp8JNLH7Vl4N3lNlJAEig8="
                      *     }
                      */
                     "application/json": WithRequired<components["schemas"]["InitTokenAuthenticationRequest"], "challenge" | "contextIdentifier" | "encryptedToken">;
@@ -205,6 +263,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -221,9 +280,11 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode       | ExceptionDescription                           | Details                                                                     |
-                 *     |---------------------|------------------------------------------------|-----------------------------------------------------------------------------|
-                 *     | 21111               | Nieprawidłowe wyzwanie autoryzacyjne.          |  |
+                 * @description | ExceptionCode       | ExceptionDescription                                                         | Details                                             |
+                 *     |---------------------|------------------------------------------------------------------------------|-----------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21111               | Nieprawidłowe wyzwanie autoryzacyjne.                                        |                                                     |
+                 *     | 21470               | Przesłany identyfikator klucza jest nieznany lub wskazuje na wycofany klucz. | Klucz o identyfikatorze {keyId} nie jest wspierany. |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -232,12 +293,13 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
@@ -246,10 +308,127 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/rev2/{referenceNumber}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobranie statusu uwierzytelniania (rev2)
+         * @description Sprawdza bieżący status operacji uwierzytelniania dla podanego tokena.
+         *
+         *     Sposób uwierzytelnienia: `AuthenticationToken` otrzymany przy rozpoczęciu operacji uwierzytelniania.
+         *     Operacja jest dostępna przez 7 dni.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Numer referencyjny tokena otrzymanego przy inicjalizacji operacji uwierzytelniania. */
+                    referenceNumber: components["schemas"]["ReferenceNumber"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AuthenticationOperationStatusResponseRev2"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                           | Details                                                                     |
+                 *     |---------------------|------------------------------------------------|-----------------------------------------------------------------------------|
+                 *     | 21304               | Brak uwierzytelnienia.                         | Operacja uwierzytelniania o numerze referencyjnym {referenceNumber} nie została znaleziona. |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "title": "Gone",
+                         *       "status": 410,
+                         *       "instance": "{{uri_path}}",
+                         *       "detail": "Operacja wygasła i nie jest już dostępna.",
+                         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00",
+                         *       "traceId": "673843e023c432286660bc0501a3af44"
+                         *     }
+                         */
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -265,7 +444,14 @@ export type paths = {
         };
         /**
          * Pobranie listy aktywnych sesji
-         * @description Zwraca listę aktywnych sesji uwierzytelnienia.
+         * @deprecated
+         * @description **Wycofanie:** operacja jest przestarzała i zostanie wycofana 15.06.2027. Zastępuje ją nowa rewizja: [`GET /auth/sessions/rev2`](/docs/v2/index.html#tag/Aktywne-sesje/paths/~1auth~1sessions~1rev2/get).
+         *
+         *     Zwraca listę aktywnych sesji uwierzytelnienia.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -289,6 +475,11 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -322,15 +513,21 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
                  *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
-                 *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |   |
+                 *     | 21001               | Nieczytelna treść.                                  | {szczegółowy opis błędu}                                    |
+                 *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |                                                           |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -351,18 +548,32 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
                         "Retry-After"?: components["schemas"]["RetryAfter"];
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -391,6 +602,10 @@ export type paths = {
          *
          *     Unieważnienie sesji sprawia, że powiązany z nią refresh token przestaje działać i nie można już za jego pomocą uzyskać kolejnych access tokenów.
          *     **Aktywne access tokeny działają do czasu minięcia ich termin ważności.**
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         delete: {
             parameters: {
@@ -407,6 +622,7 @@ export type paths = {
                 /** @description No Content */
                 204: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -422,6 +638,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -443,9 +660,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -454,6 +671,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -481,6 +699,10 @@ export type paths = {
          *     **Aktywne access tokeny działają do czasu minięcia ich termin ważności.**
          *
          *     Sposób uwierzytelnienia: `RefreshToken` lub `AccessToken`.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         delete: {
             parameters: {
@@ -494,6 +716,7 @@ export type paths = {
                 /** @description No Content */
                 204: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -509,6 +732,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -530,9 +754,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -541,10 +765,141 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sessions/rev2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobranie listy aktywnych sesji (rev2)
+         * @description Zwraca listę aktywnych sesji uwierzytelnienia.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Sortowanie:**
+         *
+         *     - startDate (Desc)
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Rozmiar strony wyników. */
+                    pageSize?: number;
+                };
+                header?: {
+                    /** @description Token służący do pobrania kolejnej strony wyników. */
+                    "x-continuation-token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "continuationToken": "W3siY29tcG9zaXRlVG9rZW4iOnsidG9rZW4iOm51bGwsInJhbmdlIjp7Im1pbiI6IjA1QzFFMCIsIm1heCI6IkZGIn19LCJyZXN1bWVWYWx1ZXMiOlsiMjAyNS0xMC0wM1QxMjoxODo0OS4zNDY2ODQ3WiJdLCJyaWQiOiIzeHd0QVBJWDVRRlVoZ0FBQUFBQUJBPT0iLCJza2lwQ291bnQiOjF9XQ==",
+                         *       "items": [
+                         *         {
+                         *           "referenceNumber": "20251010-AU-19F5E39000-39B5B182BA-B8",
+                         *           "isCurrent": false,
+                         *           "startDate": "2025-10-11T12:23:56.0154302+00:00",
+                         *           "authenticationMethodInfo": {
+                         *             "category": {
+                         *               "code": "XadesSignature",
+                         *               "rawCode": "XadesSignature",
+                         *               "displayName": "Podpis XAdES"
+                         *             },
+                         *             "code": "xades.qualified-seal",
+                         *             "displayName": "Pieczęć kwalifikowana"
+                         *           },
+                         *           "status": {
+                         *             "code": 200,
+                         *             "description": "Uwierzytelnianie zakończone sukcesem"
+                         *           },
+                         *           "isTokenRedeemed": true,
+                         *           "refreshTokenValidUntil": "2025-11-28T09:22:13.388+00:00"
+                         *         }
+                         *       ]
+                         *     }
+                         */
+                        "application/json": components["schemas"]["AuthenticationListResponseRev2"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |   |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -565,6 +920,10 @@ export type paths = {
          *     **Tokeny można pobrać tylko raz.**
          *
          *     Sposób uwierzytelnienia: `AuthenticationToken` otrzymany przy rozpoczęciu operacji uwierzytelniania.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -578,6 +937,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -611,6 +971,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -632,9 +993,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
@@ -643,6 +1004,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -667,6 +1029,10 @@ export type paths = {
          * @description Generuje nowy token dostępu na podstawie ważnego refresh tokena.
          *
          *     Sposób uwierzytelnienia: `RefreshToken`.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -680,6 +1046,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -708,6 +1075,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -729,9 +1097,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
@@ -740,6 +1108,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -764,9 +1133,15 @@ export type paths = {
          * @description Rozpoczyna operację uwierzytelniania za pomocą dokumentu XML podpisanego podpisem elektronicznym XAdES.
          *
          *     > Więcej informacji:
-         *     > - [Przygotowanie dokumentu XML](https://github.com/CIRFMF/ksef-docs/blob/main/uwierzytelnianie.md#1-przygotowanie-dokumentu-xml-authtokenrequest)
-         *     > - [Podpis dokumentu XML](https://github.com/CIRFMF/ksef-docs/blob/main/uwierzytelnianie.md#2-podpisanie-dokumentu-xades)
-         *     > - [Schemat XSD](/docs/v2/schemas/authv2.xsd)
+         *     > - [Przygotowanie dokumentu XML](https://github.com/CIRFMF/ksef-api/blob/main/uwierzytelnianie.md#1-przygotowanie-dokumentu-xml-authtokenrequest)
+         *     > - [Podpis dokumentu XML](https://github.com/CIRFMF/ksef-api/blob/main/uwierzytelnianie.md#2-podpisanie-dokumentu-xades)
+         *     > - Obsługiwane schematy:
+         *     >   - [auth v2.0](https://github.com/CIRFMF/ksef-api/blob/main/auth/schemy/schemat_auth_v2-0.xsd)
+         *     >   - [auth v2.1](https://github.com/CIRFMF/ksef-api/blob/main/auth/schemy/schemat_auth_v2-1.xsd)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -800,6 +1175,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -837,12 +1213,13 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
@@ -851,6 +1228,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -872,7 +1250,14 @@ export type paths = {
         put?: never;
         /**
          * Unieważnienie certyfikatu
-         * @description Unieważnia certyfikat o podanym numerze seryjnym.
+         * @description Unieważnia certyfikat o podanym numerze seryjnym. Operacja nie jest dostępna dla podmiotu uwierzytelnionego tokenem KSeF.
+         *
+         *     Podmiot może unieważnić wyłącznie certyfikat wygenerowany na jego identyfikator uwierzytelnienia
+         *     lub na identyfikator powiązany w ramach powiązania NIP–PESEL.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -893,6 +1278,7 @@ export type paths = {
                 /** @description No Content */
                 204: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -900,6 +1286,7 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
                  *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 25008               | Certyfikat o podanym numerze seryjnym nie istnieje.                                            |         |
                  *     | 25009               | Nie można odwołać wskazanego certyfikatu, ponieważ jest już odwołany, zablokowany lub nieważny.|         |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
@@ -910,6 +1297,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -931,9 +1319,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -942,6 +1330,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -983,7 +1372,11 @@ export type paths = {
          *     - SHA512
          *
          *     > Więcej informacji:
-         *     > - [Wysłanie wniosku certyfikacyjnego](https://github.com/CIRFMF/ksef-docs/blob/main/certyfikaty-KSeF.md#4-wys%C5%82anie-wniosku-certyfikacyjnego)
+         *     > - [Wysłanie wniosku certyfikacyjnego](https://github.com/CIRFMF/ksef-api/blob/main/certyfikaty-KSeF.md#4-wys%C5%82anie-wniosku-certyfikacyjnego)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -1009,6 +1402,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1024,6 +1418,7 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
                  *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 25002               | Brak możliwości złożenia wniosku certyfikacyjnego dla wykorzystanego sposobu uwierzytelnienia. |         |
                  *     | 25003               | Dane w CSR nie zgadzają się z danymi w użytym wektorze uwierzytelniającym.                     |         |
                  *     | 25004               | Niepoprawny format CSR lub niepoprawny podpis CSR.                                             |         |
@@ -1039,6 +1434,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1060,9 +1456,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -1071,6 +1467,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1090,7 +1487,13 @@ export type paths = {
         };
         /**
          * Pobranie statusu przetwarzania wniosku certyfikacyjnego
+         *
+         *     Status wniosku jest dostępny przez 30 dni.
          * @description Zwraca informacje o statusie wniosku certyfikacyjnego.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -1107,6 +1510,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1134,6 +1538,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1154,10 +1559,29 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "title": "Gone",
+                         *       "status": 410,
+                         *       "instance": "{{uri_path}}",
+                         *       "detail": "Operacja wygasła i nie jest już dostępna.",
+                         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00",
+                         *       "traceId": "673843e023c432286660bc0501a3af44"
+                         *     }
+                         */
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -1166,6 +1590,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1193,8 +1618,12 @@ export type paths = {
          *
          *
          *     > Więcej informacji:
-         *     > - [Pobranie danych do wniosku certyfikacyjnego](https://github.com/CIRFMF/ksef-docs/blob/main/certyfikaty-KSeF.md#2-pobranie-danych-do-wniosku-certyfikacyjnego)
-         *     > - [Przygotowanie wniosku](https://github.com/CIRFMF/ksef-docs/blob/main/certyfikaty-KSeF.md#3-przygotowanie-csr-certificate-signing-request)
+         *     > - [Pobranie danych do wniosku certyfikacyjnego](https://github.com/CIRFMF/ksef-api/blob/main/certyfikaty-KSeF.md#2-pobranie-danych-do-wniosku-certyfikacyjnego)
+         *     > - [Przygotowanie wniosku](https://github.com/CIRFMF/ksef-api/blob/main/certyfikaty-KSeF.md#3-przygotowanie-csr-certificate-signing-request)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -1208,6 +1637,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1235,6 +1665,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1256,9 +1687,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -1267,6 +1698,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1289,6 +1721,10 @@ export type paths = {
         /**
          * Pobranie danych o limitach certyfikatów
          * @description Zwraca informacje o limitach certyfikatów oraz informacje czy użytkownik może zawnioskować o certyfikat KSeF.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -1302,6 +1738,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1314,6 +1751,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1335,9 +1773,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -1346,6 +1784,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1371,6 +1810,10 @@ export type paths = {
          * Pobranie listy metadanych certyfikatów
          * @description Zwraca listę certyfikatów spełniających podane kryteria wyszukiwania.
          *     W przypadku braku podania kryteriów wyszukiwania zwrócona zostanie nieprzefiltrowana lista.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -1404,6 +1847,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1433,8 +1877,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -1443,6 +1888,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1464,9 +1910,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -1475,6 +1921,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1497,6 +1944,10 @@ export type paths = {
         /**
          * Pobranie certyfikatu lub listy certyfikatów
          * @description Zwraca certyfikaty o podanych numerach seryjnych w formacie DER zakodowanym w Base64.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -1522,6 +1973,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1541,8 +1993,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -1551,6 +2004,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1572,9 +2026,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -1583,6 +2037,854 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collective-identifiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generowanie identyfikatora zbiorczego
+         * @description Generuje identyfikator zbiorczy dla przekazanej listy numerów KSeF faktur
+         *     wystawionych przez tego samego sprzedawcę.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceRead`, `InvoiceWrite`, `CollectiveIdentifierManage`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    /**
+                     * @example {
+                     *       "invoices": [
+                     *         {
+                     *           "ksefNumber": "1111111111-20260612-6310EC800000-DA",
+                     *           "payment": {
+                     *             "amount": 100,
+                     *             "currency": "PLN"
+                     *           },
+                     *           "description": "Opis faktury 1"
+                     *         },
+                     *         {
+                     *           "ksefNumber": "1111111111-20260612-62EAFD400000-B3",
+                     *           "payment": {
+                     *             "amount": 45,
+                     *             "currency": "PLN"
+                     *           },
+                     *           "description": "Opis faktury 2"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": WithRequired<components["schemas"]["GenerateCollectiveIdentifierRequest"], "invoices">;
+                };
+            };
+            responses: {
+                /** @description Created */
+                201: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "collectiveIdentifierNumber": "1111111111-IZ202607-65ED02180000-E7"
+                         *     }
+                         */
+                        "application/json": components["schemas"]["GenerateCollectiveIdentifierResponse"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                                         | Details                                                |
+                 *     |---------------------|------------------------------------------------------------------------------|--------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 71001               | Faktura o podanym identyfikatorze nie istnieje.                        | Faktura o numerze KSeF {ksefNumber} nie została znaleziona. |
+                 *     | 71002               | Faktura jest już przypisana do maksymalnej liczby Identyfikatorów Zbiorczych.            | Faktura o numerze KSeF {ksefNumber} jest już przypisana do maksymalnej liczby Identyfikatorów Zbiorczych. |
+                 *     | 71004               | Faktury mają różnych sprzedawców.                       | Faktura o numerze KSeF {ksefNumber} ma innego sprzedawcę.   |
+                 *     | 71005               | Powtórzony numer KSeF w żądaniu.                       | Powtórzony numer KSeF {ksefNumber}. |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 20 | 120 | 240 | collectiveIdentifier |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collective-identifiers/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pobranie listy faktur wchodzących w skład identyfikatora zbiorczego
+         * @description Zwraca listę numerów KSeF faktur wchodzących w skład identyfikatora zbiorczego.
+         *
+         *     Informacje o opisie, kwocie i walucie płatności są zwracane wyłącznie podmiotowi, który utworzył identyfikator zbiorczy, lub podmiotowi występującemu w roli na danej fakturze.
+         *
+         *     Jeżeli opis, kwota i waluta płatności zostały określone podczas tworzenia identyfikatora zbiorczego, a podmiot nie ma dostępu do tych informacji, pola dotyczące opisu, kwoty i waluty płatności nie są zwracane, a pole <b>detailsHidden</b> przyjmuje wartość <b>true</b>.
+         *
+         *     Jeżeli opis, kwota i waluta płatności nie zostały określone podczas tworzenia identyfikatora zbiorczego, ich wartości pozostają puste, a pole <b>detailsHidden</b> przyjmuje wartość <b>false</b>.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Sortowanie:**
+         *
+         *     - ksefNumber (Desc)
+         *
+         *
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceRead`, `InvoiceWrite`, `CollectiveIdentifierManage`.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    pageSize?: number;
+                };
+                header?: {
+                    /** @description Token służący do pobrania kolejnej strony wyników. */
+                    "x-continuation-token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": WithRequired<components["schemas"]["CollectiveIdentifierInvoicesQueryRequest"], "collectiveIdentifierNumbers">;
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "continuationToken": "eyJEYXRlQ3JlYXRlZCI6IjIwMjYtMDctMjBUMDE6MTM6MTMuMTYzOTQ3KzAwOjAwIiwiQ29sbGVjdGl2ZUlkZW50aWZpZXJOdW1iZXIiOiI4NjMxOTQxNTc4LUlaMjAyNjA3LTMyM0I1MjE4NDAwMC1DRCJ9",
+                         *       "invoices": [
+                         *         {
+                         *           "ksefNumber": "1111111111-20260612-6310EC800000-DA",
+                         *           "collectiveIdentifierNumber": "8631941578-IZ202607-323B52184000-CD",
+                         *           "payment": {
+                         *             "amount": 100,
+                         *             "currency": "PLN"
+                         *           },
+                         *           "description": "Opis faktury 1",
+                         *           "detailsHidden": false
+                         *         },
+                         *         {
+                         *           "ksefNumber": "1111111111-20260612-62EAFD400000-B3",
+                         *           "collectiveIdentifierNumber": "8631941578-IZ202607-323B52184000-CD",
+                         *           "payment": {
+                         *             "amount": 45,
+                         *             "currency": "PLN"
+                         *           },
+                         *           "description": "Opis faktury 2",
+                         *           "detailsHidden": false
+                         *         }
+                         *       ]
+                         *     }
+                         */
+                        "application/json": components["schemas"]["CollectiveIdentifierInvoicesQueryResponse"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21418               | Przesłany token kontynuacji jest nieprawidłowy.     |  |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 20 | 120 | 240 | collectiveIdentifier |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collective-identifiers/ksef/{ksefNumber}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobranie listy identyfikatorów zbiorczych po numerze KSeF
+         * @description Zwraca listę identyfikatorów zbiorczych związanych z podanym numerem KSeF.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Sortowanie:**
+         *
+         *     - dateCreated (Desc)
+         *     - collectiveIdentifierNumber (Desc)
+         *
+         *
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceRead`, `InvoiceWrite`, `CollectiveIdentifierManage`.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    pageSize?: number;
+                };
+                header?: {
+                    /** @description Token służący do pobrania kolejnej strony wyników. */
+                    "x-continuation-token"?: string;
+                };
+                path: {
+                    ksefNumber: components["schemas"]["KsefNumber"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "continuationToken": "eyJEYXRlQ3JlYXRlZCI6IjIwMjYtMDctMjBUMDE6MTM6MTMuMTYzOTQ3KzAwOjAwIiwiQ29sbGVjdGl2ZUlkZW50aWZpZXJOdW1iZXIiOiI4NjMxOTQxNTc4LUlaMjAyNjA3LTMyM0I1MjE4NDAwMC1DRCJ9",
+                         *       "collectiveIdentifiers": [
+                         *         {
+                         *           "collectiveIdentifierNumber": "1111111111-IZ202607-65ED02180000-E7",
+                         *           "createdInCurrentContext": false,
+                         *           "dateCreated": "2026-07-10T12:00:00+02:00"
+                         *         }
+                         *       ]
+                         *     }
+                         */
+                        "application/json": components["schemas"]["CollectiveIdentifiersByKsefNumberQueryResponse"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21418               | Przesłany token kontynuacji jest nieprawidłowy.     |  |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 20 | 120 | 240 | collectiveIdentifier |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/collective-identifiers/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pobranie listy identyfikatorów zbiorczych powiązanych z kontekstem
+         * @description Zwraca listę identyfikatorów zbiorczych wygenerowanych w kontekście.
+         *     Dla kontekstu typu NIP zwracane są również identyfikatory zbiorcze, dla których podmiot występuje w roli Podmiotu 1 na fakturze.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Sortowanie:**
+         *
+         *     - dateCreated (Desc)
+         *     - collectiveIdentifierNumber (Desc)
+         *
+         *
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceRead`, `InvoiceWrite`, `CollectiveIdentifierManage`.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    pageSize?: number;
+                };
+                header?: {
+                    /** @description Token służący do pobrania kolejnej strony wyników. */
+                    "x-continuation-token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    /**
+                     * @example {
+                     *       "collectiveIdentifierNumber": "1111111111-IZ202607-65ED02180000-E7",
+                     *       "dateCreatedFrom": "2026-07-10T12:00:00+02:00",
+                     *       "dateCreatedTo": "2026-08-10T12:00:00+02:00",
+                     *       "invoiceCountFrom": 10,
+                     *       "invoiceCountTo": 100
+                     *     }
+                     */
+                    "application/json": WithRequired<components["schemas"]["CollectiveIdentifiersQueryRequest"], "dateCreatedFrom" | "dateCreatedTo">;
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "continuationToken": "eyJEYXRlQ3JlYXRlZCI6IjIwMjYtMDctMjBUMDE6MTM6MTMuMTYzOTQ3KzAwOjAwIiwiQ29sbGVjdGl2ZUlkZW50aWZpZXJOdW1iZXIiOiI4NjMxOTQxNTc4LUlaMjAyNjA3LTMyM0I1MjE4NDAwMC1DRCJ9",
+                         *       "collectiveIdentifiers": [
+                         *         {
+                         *           "collectiveIdentifierNumber": "1111111111-IZ202607-65ED02180000-E7",
+                         *           "dateCreated": "2026-07-11T12:00:00+00:00",
+                         *           "invoiceCount": 16,
+                         *           "createdInCurrentContext": true
+                         *         }
+                         *       ]
+                         *     }
+                         */
+                        "application/json": components["schemas"]["CollectiveIdentifiersQueryResponse"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21418               | Przesłany token kontynuacji jest nieprawidłowy.     |  |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 20 | 120 | 240 | collectiveIdentifier |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal-ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tworzenie identyfikatora wewnętrznego
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *     Metoda pozwala na utworzenie identyfikatora wewnętrznego dla kontekstu NIP.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `Owner`, `SubunitManage`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": WithRequired<components["schemas"]["CreateInternalIdRequest"], "id" | "name">;
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                                              | Details                                                                                                    |
+                 *     |---------------------|-----------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------|
+                 *     | 27001               | Identyfikator wewnętrzny już istnieje.                                            | Identyfikator wewnętrzny o numerze {internalId} już istnieje.                                              |
+                 *     | 27002               | Numer NIP z identyfikatora wewnętrznego nie zgadza się z numerem NIP z kontekstu. | Numer NIP z identyfikatora wewnętrznego {internalId} nie zgadza się z numerem NIP {nip} z kontekstu.       |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal-ids/{internalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aktualizacja identyfikatora wewnętrznego
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *     Metoda pozwala na zaktualizowanie nazwy jednostki identyfikatora wewnętrznego
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `Owner`, `SubunitManage`.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    internalId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": WithRequired<components["schemas"]["UpdateInternalIdRequest"], "name">;
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                            | Details                                                                |
+                 *     |---------------------|-------------------------------------------------|------------------------------------------------------------------------|
+                 *     | 27003               | Identyfikator wewnętrzny nie został znaleziony. | Identyfikator wewnętrzny o numerze {internalId} nie został znaleziony. |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal-ids/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pobranie listy identyfikatorów wewnętrznych
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *      Metoda pozwala na odczytanie listy identyfikatorów wewnętrznych zdefiniowanych dla kontekstu NIP.
+         *
+         *      Odpowiedź może być filtrowana na podstawie następujących parametrów:
+         *      - **id** – wartość identyfikatora
+         *      - **name** – nazwa jednostki wewnętrznej
+         *
+         *     #### Stronicowanie wyników
+         *     Zapytanie zwraca **jedną stronę wyników** o rozmiarze określonym w parametrze pageSize.
+         *     - Jeżeli dostępna jest kolejna strona wyników, w odpowiedzi pojawi się **`continuationToken`**.
+         *     - Aby pobrać kolejną stronę, należy ponownie wywołać zapytanie, przekazując otrzymany **`continuationToken`** w nagłówku **`x-continuation-token`**.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Sortowanie:**
+         *
+         *     - id (Asc)
+         *
+         *
+         *
+         *     **Wymagane jedno z uprawnień**: `Owner`, `SubunitManage`.
+         */
+        post: {
+            parameters: {
+                query?: {
+                    /** @description Rozmiar strony wyników. */
+                    pageSize?: number;
+                };
+                header?: {
+                    /** @description Token służący do pobrania kolejnej strony wyników. */
+                    "x-continuation-token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["QueryInternalIdsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["QueryInternalIdsResponse"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode | ExceptionDescription | Details |
+                 *     |-|-|-|
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1620,13 +2922,17 @@ export type paths = {
          *
          *     `Do realizacji pobierania przyrostowego należy stosować filtrowanie po dacie PermanentStorage`.
          *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
          *     **Sortowanie:**
          *
          *     - permanentStorageDate | invoicingDate | issueDate (Asc) - pole wybierane na podstawie filtrów
          *
          *
          *
-         *     **Wymagane uprawnienia**: `InvoiceRead`.
+         *     **Wymagane uprawnienie**: `InvoiceRead`.
          */
         post: {
             parameters: {
@@ -1642,7 +2948,8 @@ export type paths = {
                      * @example {
                      *       "encryption": {
                      *         "encryptedSymmetricKey": "bdUVjqLj+y2q6aBUuLxxXYAMqeDuIBRTyr+hB96DaWKaGzuVHw9p+Nk9vhzgF/Q5cavK2k6eCh6SdsrWI0s9mFFj4A4UJtsyD8Dn3esLfUZ5A1juuG3q3SBi/XOC/+9W+0T/KdwdE393mbiUNyx1K/0bw31vKJL0COeJIDP7usAMDl42/H1TNvkjk+8iZ80V0qW7D+RZdz+tdiY1xV0f2mfgwJ46V0CpZ+sB9UAssRj+eVffavJ0TOg2b5JaBxE8MCAvrF6rO5K4KBjUmoy7PP7g1qIbm8xI2GO0KnfPOO5OWj8rsotRwBgu7x19Ine3qYUvuvCZlXRGGZ5NHIzWPM4O74+gNalaMgFCsmv8mMhETSU4SfAGmJr9edxPjQSbgD5i2X4eDRDMwvyaAa7CP1b2oICju+0L7Fywd2ZtUcr6El++eTVoi8HYsTArntET++gULT7XXjmb8e3O0nxrYiYsE9GMJ7HBGv3NOoJ1NTm3a7U6+c0ZJiBVLvn6xXw10LQX243xH+ehsKo6djQJKYtqcNPaXtCwM1c9RrsOx/wRXyWCtTffqLiaR0LbYvfMJAcEWceG+RaeAx4p37OiQqdJypd6LAv9/0ECWK8Bip8yyoA+0EYiAJb9YuDz2YlQX9Mx9E9FzFIAsgEQ2w723HZYWgPywLb+dlsum4lTZKQ=",
-                     *         "initializationVector": "c29tZUluaXRWZWN0b3I="
+                     *         "initializationVector": "c29tZUluaXRWZWN0b3I=",
+                     *         "publicKeyId": "tmtCidSRzR4fvNpLU5hMOM6FzamxJf0BBR8IkXIAwsY="
                      *       },
                      *       "onlyMetadata": false,
                      *       "filters": {
@@ -1663,6 +2970,7 @@ export type paths = {
                 /** @description Created */
                 201: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1677,8 +2985,10 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                | Details                                                       |
                  *     |---------------------|-----------------------------------------------------|---------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
                  *     | 21181               | Nieprawidłowe żądanie eksportu faktur.              | Nie można wyeksportować paczki faktur dla wybranego podmiotu ({subjecttype}) i zalogowanego identyfikatora kontekstu ({type}). |
                  *     | 21182               | Osiągnięto limit trwających eksportów.              | Dla uwierzytelnionego podmiotu w bieżącym kontekście osiągnięto maksymalny limit {count} równoczesnych eksportów faktur. Spróbuj ponownie później. |
+                 *     | 21470               | Przesłany identyfikator klucza jest nieznany lub wskazuje na wycofany klucz. | Klucz o identyfikatorze {keyId} nie jest wspierany. |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -1687,6 +2997,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1708,9 +3019,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 4 | 8 | 20 | invoiceExport
+                 *     | **Limity liczby żądań** | 8 | 16 | 20 | invoiceExport |
                  */
                 429: {
                     headers: {
@@ -1719,6 +3030,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1742,13 +3054,19 @@ export type paths = {
          *
          *     W przypadku ucięcia wyniku eksportu z powodu przekroczenia limitów, zwracana jest flaga <b>IsTruncated = true</b> oraz odpowiednia data, którą należy wykorzystać do wykonania kolejnego eksportu, aż do momentu, gdy flaga <b>IsTruncated = false</b>.
          *
+         *     Status eksportu paczki faktur jest dostępny przez 7 dni.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
          *     **Sortowanie:**
          *
          *     - permanentStorageDate | invoicingDate | issueDate (Asc) - pole wybierane na podstawie filtrów
          *
          *
          *
-         *     **Wymagane uprawnienia**: `InvoiceRead`.
+         *     **Wymagane uprawnienie**: `InvoiceRead`.
          */
         get: {
             parameters: {
@@ -1765,6 +3083,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1793,7 +3112,8 @@ export type paths = {
                          *         ],
                          *         "isTruncated": true,
                          *         "lastPermanentStorageDate": "2025-09-11T11:40:40.266578+00:00",
-                         *         "permanentStorageHwmDate": "2025-09-11T12:00:40.266578+00:00"
+                         *         "permanentStorageHwmDate": "2025-09-11T12:00:40.266578+00:00",
+                         *         "compressionType": "Zip"
                          *       }
                          *     }
                          */
@@ -1812,6 +3132,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1832,10 +3153,29 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "title": "Gone",
+                         *       "status": 410,
+                         *       "instance": "{{uri_path}}",
+                         *       "detail": "Operacja wygasła i nie jest już dostępna.",
+                         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00",
+                         *       "traceId": "673843e023c432286660bc0501a3af44"
+                         *     }
+                         */
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 60 | 600 | invoiceExportStatus
+                 *     | **Limity liczby żądań** | 10 | 60 | 600 | invoiceExportStatus |
                  */
                 429: {
                     headers: {
@@ -1844,6 +3184,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1867,7 +3208,11 @@ export type paths = {
          * Pobranie faktury po numerze KSeF
          * @description Zwraca fakturę o podanym numerze KSeF.
          *
-         *     **Wymagane uprawnienia**: `InvoiceRead`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `InvoiceRead`.
          */
         get: {
             parameters: {
@@ -1884,8 +3229,13 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Data nadania numeru KSeF */
+                        "x-ms-meta-acquisition-date"?: string;
                         /** @description Skrót SHA-256 faktury, zakodowany w formacie Base64 */
                         "x-ms-meta-hash"?: components["schemas"]["Sha256HashBase64"];
+                        /** @description Data trwałego zapisu faktury w repozytorium systemu KSeF */
+                        "x-ms-meta-permanent-storage-date"?: string;
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -1905,6 +3255,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -1926,9 +3277,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 8 | 16 | 64 | invoiceDownload
+                 *     | **Limity liczby żądań** | 8 | 16 | 64 | invoiceDownload |
                  */
                 429: {
                     headers: {
@@ -1937,6 +3288,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -1971,13 +3323,17 @@ export type paths = {
          *     * Gdy <b>hasMore = true</b> i <b>isTruncated = false</b>, należy zwiększyć <b>pageOffset</b>,
          *     * Gdy <b>hasMore = true</b> i <b>isTruncated = true</b>, należy zawęzić <b>dateRange</b> (ustawić from od daty ostatniego rekordu), wyzerować <b>pageOffset</b> i kontynuować
          *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
          *     **Sortowanie:**
          *
          *     - permanentStorageDate | invoicingDate | issueDate (Asc | Desc) - pole wybierane na podstawie filtrów
          *
          *
          *
-         *     **Wymagane uprawnienia**: `InvoiceRead`.
+         *     **Wymagane uprawnienie**: `InvoiceRead`.
          */
         post: {
             parameters: {
@@ -2034,6 +3390,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2129,6 +3486,7 @@ export type paths = {
                 /**
                  * @description | ExceptionCode | ExceptionDescription                                      | Details                                                                                                                        |
                  *     |---------------|-----------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
                  *     | 21183         | Zakres filtrowania wykracza poza dostępny zakres danych.  | Parametr dateRange.from jest późniejszy niż PermanentStorageHwmDate przy włączonym restrictToPermanentStorageHwmDate. |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
@@ -2138,6 +3496,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2159,9 +3518,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 8 | 16 | 20 | invoiceMetadata
+                 *     | **Limity liczby żądań** | 8 | 16 | 20 | invoiceMetadata |
                  */
                 429: {
                     headers: {
@@ -2170,6 +3529,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2190,6 +3550,10 @@ export type paths = {
         /**
          * Pobranie limitów dla bieżącego kontekstu
          * @description Zwraca wartości aktualnie obowiązujących limitów dla bieżącego kontekstu.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -2203,6 +3567,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2217,6 +3582,12 @@ export type paths = {
                          *         "maxInvoiceSizeInMB": 1,
                          *         "maxInvoiceWithAttachmentSizeInMB": 3,
                          *         "maxInvoices": 10000
+                         *       },
+                         *       "collectiveIdentifier": {
+                         *         "maxInvoices": 500
+                         *       },
+                         *       "tokens": {
+                         *         "maxTokens": 100
                          *       }
                          *     }
                          */
@@ -2229,6 +3600,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2250,9 +3622,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -2261,6 +3633,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2283,6 +3656,10 @@ export type paths = {
         /**
          * Pobranie limitów dla bieżącego podmiotu
          * @description Zwraca wartości aktualnie obowiązujących limitów dla bieżącego podmiotu.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -2296,6 +3673,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2318,6 +3696,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2339,9 +3718,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -2350,6 +3729,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2373,6 +3753,10 @@ export type paths = {
          * Pobranie listy dostawców usług Peppol
          * @description Zwraca listę dostawców usług Peppol zarejestrowanych w systemie.
          *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
          *     **Sortowanie:**
          *
          *     - dateCreated (Desc)
@@ -2395,6 +3779,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2402,7 +3787,7 @@ export type paths = {
                          * @example {
                          *       "peppolProviders": [
                          *         {
-                         *           "id": "P123456789",
+                         *           "id": "PPL123456",
                          *           "name": "Dostawca usług Peppol",
                          *           "dateCreated": "2025-07-11T12:23:56.0154302+00:00"
                          *         }
@@ -2414,8 +3799,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -2424,12 +3810,13 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
@@ -2438,6 +3825,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2461,7 +3849,11 @@ export type paths = {
          * Sprawdzenie statusu zgody na wystawianie faktur z załącznikiem
          * @description Sprawdzenie czy obecny kontekst posiada zgodę na wystawianie faktur z załącznikiem.
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`.
          */
         get: {
             parameters: {
@@ -2475,6 +3867,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2492,6 +3885,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2513,9 +3907,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -2524,6 +3918,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2550,9 +3945,13 @@ export type paths = {
          * @description Metoda pozwala na nadanie jednego z uprawnień podmiotowych do obsługi podmiotu kontekstu  podmiotowi wskazanemu w żądaniu.
          *
          *     > Więcej informacji:
-         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-podmiotowych)
+         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-podmiotowych)
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `CredentialsManage`.
          */
         post: {
             parameters: {
@@ -2583,6 +3982,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2595,8 +3995,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -2605,6 +4006,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2626,9 +4028,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -2637,6 +4039,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2664,9 +4067,13 @@ export type paths = {
          *     identyfikatora uprawnienia, które ma zostać odebrane.
          *
          *     > Więcej informacji:
-         *     > - [Odbieranie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#odebranie-uprawnie%C5%84-podmiotowych)
+         *     > - [Odbieranie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#odebranie-uprawnie%C5%84-podmiotowych)
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `CredentialsManage`.
          */
         delete: {
             parameters: {
@@ -2683,6 +4090,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2705,6 +4113,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2726,9 +4135,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -2737,6 +4146,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2763,9 +4173,13 @@ export type paths = {
          *     identyfikatora uprawnienia, które ma zostać odebrane.
          *
          *     > Więcej informacji:
-         *     > - [Odbieranie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#odebranie-uprawnie%C5%84)
+         *     > - [Odbieranie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#odebranie-uprawnie%C5%84)
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `VatUeManage`, `SubunitManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `VatUeManage`, `SubunitManage`.
          */
         delete: {
             parameters: {
@@ -2782,6 +4196,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2804,6 +4219,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2825,9 +4241,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -2836,6 +4252,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2860,14 +4277,19 @@ export type paths = {
          *     W żądaniu określane są nadawane uprawnienia ze zbioru:
          *     - **InvoiceWrite** – wystawianie faktur
          *     - **InvoiceRead** – przeglądanie faktur
+         *     - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *     Metoda pozwala na wybór dowolnej kombinacji powyższych uprawnień.
          *     Dla każdego uprawnienia może być ustawiona flaga **canDelegate**, mówiąca o możliwości jego dalszego przekazywania poprzez nadawanie w sposób pośredni.
          *
          *     > Więcej informacji:
-         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#nadanie-podmiotom-uprawnie%C5%84-do-obs%C5%82ugi-faktur)
+         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#nadanie-podmiotom-uprawnie%C5%84-do-obs%C5%82ugi-faktur)
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `CredentialsManage`.
          */
         post: {
             parameters: {
@@ -2907,6 +4329,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -2919,8 +4342,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -2929,6 +4353,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -2950,9 +4375,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -2961,6 +4386,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -2995,13 +4421,18 @@ export type paths = {
          *     - **InvoiceWrite** – wystawianie faktur
          *     - **InvoiceRead** – przeglądanie faktur
          *     - **Introspection** – przeglądanie historii sesji
+         *     - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *     Metoda automatycznie nadaje wszystkie powyższe uprawnienia, bez konieczności ich wskazywania w żądaniu.
          *
          *     > Więcej informacji:
-         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-administratora-podmiotu-unijnego)
+         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-administratora-podmiotu-unijnego)
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `CredentialsManage`.
          */
         post: {
             parameters: {
@@ -3020,7 +4451,7 @@ export type paths = {
                      *       },
                      *       "contextIdentifier": {
                      *         "type": "NipVatUe",
-                     *         "value": "7762811692-DE123456789012"
+                     *         "value": "7762811692-DE123456789"
                      *       },
                      *       "description": "Opis uprawnienia",
                      *       "euEntityName": "Firma G.m.b.H.",
@@ -3048,6 +4479,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3060,8 +4492,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -3070,6 +4503,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3091,9 +4525,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -3102,6 +4536,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -3132,13 +4567,18 @@ export type paths = {
          *     W żądaniu określane są nadawane uprawnienia ze zbioru:
          *     - **InvoiceWrite** – wystawianie faktur
          *     - **InvoiceRead** – przeglądanie faktur
+         *     - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *     Metoda pozwala na wybór dowolnej kombinacji powyższych uprawnień.
          *
          *     > Więcej informacji:
-         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-reprezentanta-podmiotu-unijnego)
+         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-reprezentanta-podmiotu-unijnego)
          *
-         *     **Wymagane uprawnienia**: `VatUeManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `VatUeManage`.
          */
         post: {
             parameters: {
@@ -3180,6 +4620,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3192,8 +4633,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -3202,6 +4644,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3223,9 +4666,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -3234,6 +4677,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -3265,13 +4709,18 @@ export type paths = {
          *     W żądaniu określane są nadawane uprawnienia ze zbioru:
          *     - **InvoiceWrite** – wystawianie faktur
          *     - **InvoiceRead** – przeglądanie faktur
+         *     - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *     Metoda pozwala na wybór dowolnej kombinacji powyższych uprawnień.
          *
          *     > Więcej informacji:
-         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-w-spos%C3%B3b-po%C5%9Bredni)
+         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-w-spos%C3%B3b-po%C5%9Bredni)
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `CredentialsManage`.
          */
         post: {
             parameters: {
@@ -3313,6 +4762,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3325,8 +4775,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -3335,6 +4786,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3356,9 +4808,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -3367,6 +4819,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -3387,6 +4840,12 @@ export type paths = {
         /**
          * Pobranie statusu operacji
          * @description Zwraca status operacji asynchronicznej związanej z nadaniem lub odebraniem uprawnień.
+         *
+         *     Status operacji jest dostępny przez 30 dni.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -3403,6 +4862,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3428,6 +4888,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3448,10 +4909,29 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "title": "Gone",
+                         *       "status": 410,
+                         *       "instance": "{{uri_path}}",
+                         *       "detail": "Operacja wygasła i nie jest już dostępna.",
+                         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00",
+                         *       "traceId": "673843e023c432286660bc0501a3af44"
+                         *     }
+                         */
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -3460,6 +4940,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -3494,6 +4975,7 @@ export type paths = {
          *     - **Introspection** – przeglądanie historii sesji i generowanie UPO,
          *     - **SubunitManage** – zarządzanie jednostkami podrzędnymi,
          *     - **EnforcementOperations** – wykonywanie operacji egzekucyjnych.
+         *     - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *     Metoda pozwala na wybór dowolnej kombinacji powyższych uprawnień.
          *     Uprawnienie **EnforcementOperations** może być nadane wyłącznie wtedy,
@@ -3501,9 +4983,13 @@ export type paths = {
          *     lub **CourtBailiff** (komornik sądowy).
          *
          *     > Więcej informacji:
-         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#nadawanie-uprawnie%C5%84-osobom-fizycznym-do-pracy-w-ksef)
+         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#nadawanie-uprawnie%C5%84-osobom-fizycznym-do-pracy-w-ksef)
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `CredentialsManage`.
          */
         post: {
             parameters: {
@@ -3543,6 +5029,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3555,8 +5042,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -3565,6 +5053,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3586,9 +5075,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -3597,6 +5086,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -3642,7 +5132,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-podmiotowych-do-obs%C5%82ugi-faktur)
+         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-podmiotowych-do-obs%C5%82ugi-faktur)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -3651,7 +5145,7 @@ export type paths = {
          *
          *
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`, `PefInvoiceWrite`.
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`, `PefInvoiceWrite`.
          */
         post: {
             parameters: {
@@ -3688,6 +5182,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3720,8 +5215,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -3730,6 +5226,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3751,9 +5248,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -3762,6 +5259,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -3791,6 +5289,7 @@ export type paths = {
          *      Uprawnienia zwracane przez operację obejmują:
          *      - **InvoiceWrite** – wystawianie faktur
          *      - **InvoiceRead** – przeglądanie faktur
+         *      - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *      Odpowiedź może być filtrowana na podstawie następujących parametrów:
          *      - **contextIdentifier** – identyfikator podmiotu, który nadał uprawnienie do obsługi faktur
@@ -3802,7 +5301,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-do-obs%C5%82ugi-faktur-w-bie%C5%BC%C4%85cym-kontek%C5%9Bcie)
+         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-do-obs%C5%82ugi-faktur-w-bie%C5%BC%C4%85cym-kontek%C5%9Bcie)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -3811,7 +5314,7 @@ export type paths = {
          *
          *
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`.
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`.
          */
         post: {
             parameters: {
@@ -3842,6 +5345,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3867,8 +5371,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -3877,6 +5382,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -3898,9 +5404,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -3909,6 +5415,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -3945,7 +5452,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy ról](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-r%C3%B3l-podmiotu)
+         *      > - [Pobieranie listy ról](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-r%C3%B3l-podmiotu)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -3954,7 +5465,7 @@ export type paths = {
          *
          *
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`.
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`.
          */
         get: {
             parameters: {
@@ -3973,6 +5484,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -3992,8 +5504,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -4002,6 +5515,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -4023,9 +5537,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -4034,6 +5548,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -4066,6 +5581,7 @@ export type paths = {
          *      - **InvoiceWrite** – wystawianie faktur
          *      - **InvoiceRead** – przeglądanie faktur
          *      - **Introspection** – przeglądanie historii sesji
+         *      - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *      Odpowiedź może być filtrowana na podstawie następujących parametrów:
          *      - **vatUeIdentifier** – identyfikator podmiotu unijnego
@@ -4079,7 +5595,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-administrator%C3%B3w-lub-reprezentant%C3%B3w-podmiot%C3%B3w-unijnych-uprawnionych-do-samofakturowania)
+         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-administrator%C3%B3w-lub-reprezentant%C3%B3w-podmiot%C3%B3w-unijnych-uprawnionych-do-samofakturowania)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -4088,7 +5608,7 @@ export type paths = {
          *
          *
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`, `VatUeManage`.
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`, `VatUeManage`.
          */
         post: {
             parameters: {
@@ -4106,7 +5626,7 @@ export type paths = {
                 content: {
                     /**
                      * @example {
-                     *       "vatUeIdentifier": "DE123456789012",
+                     *       "vatUeIdentifier": "DE123456789",
                      *       "permissionTypes": [
                      *         "VatUeManage",
                      *         "Introspection"
@@ -4120,6 +5640,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -4132,7 +5653,7 @@ export type paths = {
                          *             "type": "Pesel",
                          *             "value": "15062788702"
                          *           },
-                         *           "vatUeIdentifier": "DE123456789012",
+                         *           "vatUeIdentifier": "DE123456789",
                          *           "euEntityName": "Podmiot unijny",
                          *           "authorizedFingerprintIdentifier": "CEB3643BAC2C111ADDE971BDA5A80163441867D65389FC0BC0DFF8B4C1CD4E59",
                          *           "permissionScope": "VatUeManage",
@@ -4147,8 +5668,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -4157,6 +5679,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -4178,9 +5701,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -4189,6 +5712,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -4227,6 +5751,7 @@ export type paths = {
          *      - **SubunitManage** – zarządzanie podmiotami podrzędnymi
          *      - **EnforcementOperations** – wykonywanie operacji egzekucyjnych
          *      - **VatEuManage** – zarządzanie uprawnieniami w ramach podmiotu unijnego
+         *      - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *      Odpowiedź może być filtrowana na podstawie następujących parametrów:
          *      - **contextIdentifier** – identyfikator podmiotu, który nadał uprawnienie do obsługi faktur
@@ -4241,7 +5766,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-w%C5%82asnych-uprawnie%C5%84)
+         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-w%C5%82asnych-uprawnie%C5%84)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -4281,6 +5810,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -4311,8 +5841,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -4321,6 +5852,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -4342,9 +5874,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -4353,6 +5885,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -4395,6 +5928,7 @@ export type paths = {
          *      - **Introspection** – przeglądanie historii sesji
          *      - **SubunitManage** – zarządzanie podmiotami podrzędnymi
          *      - **EnforcementOperations** – wykonywanie operacji egzekucyjnych
+         *      - **CollectiveIdentifierManage** – zarządzanie identyfikatorami zbiorczymi
          *
          *      Odpowiedź może być filtrowana na podstawie parametrów:
          *      - **authorIdentifier** – identyfikator osoby, która nadała uprawnienie
@@ -4411,7 +5945,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-do-pracy-w-ksef-nadanych-osobom-fizycznym-lub-podmiotom)
+         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-do-pracy-w-ksef-nadanych-osobom-fizycznym-lub-podmiotom)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -4420,7 +5958,7 @@ export type paths = {
          *
          *
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`, `SubunitManage`.
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`, `SubunitManage`.
          */
         post: {
             parameters: {
@@ -4458,6 +5996,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -4492,8 +6031,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -4502,6 +6042,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -4523,9 +6064,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -4534,6 +6075,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -4574,7 +6116,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy podmiotów podrzędnych](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-podmiot%C3%B3w-podrz%C4%99dnych)
+         *      > - [Pobieranie listy podmiotów podrzędnych](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-podmiot%C3%B3w-podrz%C4%99dnych)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -4583,7 +6129,7 @@ export type paths = {
          *
          *
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`, `SubunitManage`.
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`, `SubunitManage`.
          */
         post: {
             parameters: {
@@ -4614,6 +6160,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -4637,8 +6184,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -4647,6 +6195,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -4668,9 +6217,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -4679,6 +6228,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -4717,7 +6267,11 @@ export type paths = {
          *     - W takim przypadku można wywołać zapytanie ponownie z kolejnym numerem strony.
          *
          *      > Więcej informacji:
-         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-administrator%C3%B3w-jednostek-i-podmiot%C3%B3w-podrz%C4%99dnych)
+         *      > - [Pobieranie listy uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#pobranie-listy-uprawnie%C5%84-administrator%C3%B3w-jednostek-i-podmiot%C3%B3w-podrz%C4%99dnych)
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
@@ -4726,7 +6280,7 @@ export type paths = {
          *
          *
          *
-         *     **Wymagane uprawnienia**: `CredentialsManage`, `CredentialsRead`, `SubunitManage`.
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`, `SubunitManage`.
          */
         post: {
             parameters: {
@@ -4757,6 +6311,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -4789,8 +6344,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -4799,6 +6355,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -4820,9 +6377,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -4831,6 +6388,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -4890,9 +6448,13 @@ export type paths = {
          *     Metoda automatycznie nadaje powyższe uprawnienie, bez konieczności podawania go w żądaniu.
          *
          *     > Więcej informacji:
-         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-docs/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-administratora-podmiotu-podrz%C4%99dnego)
+         *     > - [Nadawanie uprawnień](https://github.com/CIRFMF/ksef-api/blob/main/uprawnienia.md#nadanie-uprawnie%C5%84-administratora-podmiotu-podrz%C4%99dnego)
          *
-         *     **Wymagane uprawnienia**: `SubunitManage`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane uprawnienie**: `SubunitManage`.
          */
         post: {
             parameters: {
@@ -4931,6 +6493,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -4943,8 +6506,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                                           | Details |
+                 *     |---------------------|------------------------------------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -4953,6 +6517,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -4974,9 +6539,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -4985,6 +6550,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5005,6 +6571,10 @@ export type paths = {
         /**
          * Pobranie aktualnie obowiązujących limitów API
          * @description Zwraca wartości aktualnie obowiązujących limitów ilości żądań przesyłanych do API.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -5018,6 +6588,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5028,10 +6599,20 @@ export type paths = {
                          *         "perMinute": 30,
                          *         "perHour": 120
                          *       },
+                         *       "onlineSessionClose": {
+                         *         "perSecond": 20,
+                         *         "perMinute": 60,
+                         *         "perHour": 240
+                         *       },
                          *       "batchSession": {
                          *         "perSecond": 10,
                          *         "perMinute": 20,
                          *         "perHour": 60
+                         *       },
+                         *       "batchSessionClose": {
+                         *         "perSecond": 20,
+                         *         "perMinute": 40,
+                         *         "perHour": 120
                          *       },
                          *       "invoiceSend": {
                          *         "perSecond": 10,
@@ -5064,8 +6645,8 @@ export type paths = {
                          *         "perHour": 20
                          *       },
                          *       "invoiceExport": {
-                         *         "perSecond": 4,
-                         *         "perMinute": 8,
+                         *         "perSecond": 8,
+                         *         "perMinute": 16,
                          *         "perHour": 20
                          *       },
                          *       "invoiceExportStatus": {
@@ -5078,10 +6659,25 @@ export type paths = {
                          *         "perMinute": 16,
                          *         "perHour": 64
                          *       },
+                         *       "collectiveIdentifier": {
+                         *         "perSecond": 20,
+                         *         "perMinute": 120,
+                         *         "perHour": 240
+                         *       },
                          *       "other": {
                          *         "perSecond": 10,
                          *         "perMinute": 30,
                          *         "perHour": 120
+                         *       },
+                         *       "anonymous": {
+                         *         "perSecond": 60,
+                         *         "perMinute": -1,
+                         *         "perHour": -1
+                         *       },
+                         *       "global": {
+                         *         "perSecond": -1,
+                         *         "perMinute": -1,
+                         *         "perHour": -1
                          *       }
                          *     }
                          */
@@ -5094,6 +6690,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -5115,9 +6712,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -5126,6 +6723,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5148,6 +6746,10 @@ export type paths = {
         /**
          * Pobranie certyfikatów
          * @description Zwraca informacje o kluczach publicznych używanych do szyfrowania danych przesyłanych do systemu KSeF.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         get: {
             parameters: {
@@ -5161,6 +6763,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5168,10 +6771,21 @@ export type paths = {
                          * @example [
                          *       {
                          *         "certificate": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwocTwdNgt2+PXJ2fcB7k1kn5eFUTXBeep9pH...",
+                         *         "certificateId": "35k6IVMTxUPZKQdg4Fbx36T5/v3aoJK5hIY7sS7mt3U=",
+                         *         "publicKeyId": "QIoAK/Yc3s27Z4t3SZY4Mhp8JNLH7Vl4N3lNlJAEig8=",
                          *         "validFrom": "2024-07-11T12:23:56.0154302+00:00",
                          *         "validTo": "2028-07-11T12:23:56.0154302+00:00",
                          *         "usage": [
-                         *           "KsefTokenEncryption",
+                         *           "KsefTokenEncryption"
+                         *         ]
+                         *       },
+                         *       {
+                         *         "certificate": "MIIGWDCCBECgAwIBAgIQe4NvS/i3yyDCcnaXiiC6BTANBgkqhkiG9w0BAQsFADBOMQswCQYDVQQGEwJa...",
+                         *         "certificateId": "sivtxip78UcnFLzXVsAz2FE1XIpLpySOZsn/f99fDmI=",
+                         *         "publicKeyId": "tmtCidSRzR4fvNpLU5hMOM6FzamxJf0BBR8IkXIAwsY=",
+                         *         "validFrom": "2024-07-11T12:23:56.0154302+00:00",
+                         *         "validTo": "2028-07-11T12:23:56.0154302+00:00",
+                         *         "usage": [
                          *           "SymmetricKeyEncryption"
                          *         ]
                          *       }
@@ -5186,12 +6800,13 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 60 | - | - | -
+                 *     | **Limity liczby żądań** | 60 | - | - | - |
                  */
                 429: {
                     headers: {
@@ -5200,6 +6815,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5223,16 +6839,17 @@ export type paths = {
          * Pobranie listy sesji
          * @description Zwraca listę sesji spełniających podane kryteria wyszukiwania.
          *
+         *     **Wymagane jedno z uprawnień**:
+         *     - `Introspection`/`EnforcementOperations` – pozwala pobrać wszystkie sesje w bieżącym kontekście uwierzytelnienia `(ContextIdentifier)`.
+         *     - `InvoiceWrite` – pozwala pobrać wyłącznie sesje utworzone przez podmiot uwierzytelniający, czyli podmiot inicjujący uwierzytelnienie.
          *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          *
          *     **Sortowanie:**
          *
          *     - dateCreated (Desc)
-         *
-         *
-         *     **Wymagane uprawnienia**:
-         *     - `Introspection`/`EnforcementOperations` – pozwala pobrać wszystkie sesje w bieżącym kontekście uwierzytelnienia `(ContextIdentifier)`.
-         *     - `InvoiceWrite` – pozwala pobrać wyłącznie sesje utworzone przez podmiot uwierzytelniający, czyli podmiot inicjujący uwierzytelnienie.
          */
         get: {
             parameters: {
@@ -5284,6 +6901,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5326,6 +6944,7 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
                  *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}           |
                  *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |   |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
@@ -5335,6 +6954,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -5356,9 +6976,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 5 | 10 | 60 | sessionList
+                 *     | **Limity liczby żądań** | 5 | 10 | 60 | sessionList |
                  */
                 429: {
                     headers: {
@@ -5367,6 +6987,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5390,7 +7011,11 @@ export type paths = {
          * Pobranie statusu sesji
          * @description Sprawdza bieżący status sesji o podanym numerze referencyjnym.
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         get: {
             parameters: {
@@ -5407,6 +7032,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5447,6 +7073,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -5468,9 +7095,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc
+                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc |
                  */
                 429: {
                     headers: {
@@ -5479,6 +7106,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5502,7 +7130,11 @@ export type paths = {
          * Pobranie faktur sesji
          * @description Zwraca listę faktur przesłanych w sesji wraz z ich statusami, oraz informacje na temat ilości poprawnie i niepoprawnie przetworzonych faktur.
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         get: {
             parameters: {
@@ -5525,6 +7157,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5574,6 +7207,7 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
                  *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
                  *     | 21173               | Brak sesji o wskazanym numerze referencyjnym.       | Sesja o numerze referencyjnym {referenceNumber} nie została znaleziona.   |
                  *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |   |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
@@ -5584,6 +7218,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -5605,9 +7240,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 20 | 200 | sessionInvoiceList
+                 *     | **Limity liczby żądań** | 10 | 20 | 200 | sessionInvoiceList |
                  */
                 429: {
                     headers: {
@@ -5616,6 +7251,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5639,7 +7275,11 @@ export type paths = {
          * Pobranie statusu faktury z sesji
          * @description Zwraca fakturę przesłaną w sesji wraz ze statusem.
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         get: {
             parameters: {
@@ -5658,6 +7298,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5665,6 +7306,7 @@ export type paths = {
                          * @example {
                          *       "ordinalNumber": 2,
                          *       "referenceNumber": "20250626-EE-2F20AD2000-242386DF86-52",
+                         *       "invoiceHash": "mkht+3m5trnfxlTYhq3QFn74LkEO69MFNlsMAkCDSPA=",
                          *       "invoicingDate": "2025-07-11T12:23:56.0154302+00:00",
                          *       "status": {
                          *         "code": 440,
@@ -5693,6 +7335,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -5714,9 +7357,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 30 | 120 | 1200 | invoiceStatus
+                 *     | **Limity liczby żądań** | 30 | 120 | 1200 | invoiceStatus |
                  */
                 429: {
                     headers: {
@@ -5725,6 +7368,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5746,9 +7390,16 @@ export type paths = {
         };
         /**
          * Pobranie UPO faktury z sesji na podstawie numeru referencyjnego faktury
-         * @description Zwraca UPO faktury przesłanego w sesji na podstawie jego numeru KSeF.
+         * @description Zwraca UPO faktury przesłanej w sesji na podstawie jej numeru referencyjnego.
+         *     > Więcej informacji:
+         *     > - Schemat UPO:
+         *     >   - [upo v4.3](https://github.com/CIRFMF/ksef-api/blob/main/faktury/upo/schemy/upo-v4-3.xsd)
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         get: {
             parameters: {
@@ -5769,6 +7420,7 @@ export type paths = {
                     headers: {
                         /** @description Skrót SHA-256 dokumentu UPO, zakodowany w formacie Base64 */
                         "x-ms-meta-hash"?: components["schemas"]["Sha256HashBase64"];
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5786,6 +7438,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -5807,9 +7460,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc
+                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc |
                  */
                 429: {
                     headers: {
@@ -5818,6 +7471,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5841,7 +7495,11 @@ export type paths = {
          * Pobranie niepoprawnie przetworzonych faktur sesji
          * @description Zwraca listę niepoprawnie przetworzonych faktur przesłanych w sesji wraz z ich statusami.
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         get: {
             parameters: {
@@ -5864,6 +7522,7 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -5898,6 +7557,7 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
                  *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
                  *     | 21173               | Brak sesji o wskazanym numerze referencyjnym.       | Sesja o numerze referencyjnym {referenceNumber} nie została znaleziona.   |
                  *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |   |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
@@ -5908,6 +7568,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -5929,9 +7590,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 20 | 200 | sessionInvoiceList
+                 *     | **Limity liczby żądań** | 10 | 20 | 200 | sessionInvoiceList |
                  */
                 429: {
                     headers: {
@@ -5940,6 +7601,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -5961,9 +7623,16 @@ export type paths = {
         };
         /**
          * Pobranie UPO faktury z sesji na podstawie numeru KSeF
-         * @description Zwraca UPO faktury przesłanego w sesji na podstawie jego numeru KSeF.
+         * @description Zwraca UPO faktury przesłanej w sesji na podstawie jej numeru KSeF.
+         *     > Więcej informacji:
+         *     > - Schemat UPO:
+         *     >   - [upo v4.3](https://github.com/CIRFMF/ksef-api/blob/main/faktury/upo/schemy/upo-v4-3.xsd)
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         get: {
             parameters: {
@@ -5984,6 +7653,7 @@ export type paths = {
                     headers: {
                         /** @description Skrót SHA-256 dokumentu UPO, zakodowany w formacie Base64 */
                         "x-ms-meta-hash"?: components["schemas"]["Sha256HashBase64"];
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -6002,6 +7672,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6023,9 +7694,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc
+                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc |
                  */
                 429: {
                     headers: {
@@ -6034,6 +7705,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6056,8 +7728,15 @@ export type paths = {
         /**
          * Pobranie UPO dla sesji
          * @description Zwraca XML zawierający zbiorcze UPO dla sesji.
+         *     > Więcej informacji:
+         *     > - Schemat UPO:
+         *     >   - [upo v4.3](https://github.com/CIRFMF/ksef-api/blob/main/faktury/upo/schemy/upo-v4-3.xsd)
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `Introspection`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         get: {
             parameters: {
@@ -6078,6 +7757,7 @@ export type paths = {
                     headers: {
                         /** @description Skrót SHA-256 dokumentu UPO, zakodowany w formacie Base64 */
                         "x-ms-meta-hash"?: components["schemas"]["Sha256HashBase64"];
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -6097,6 +7777,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6118,9 +7799,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc
+                 *     | **Limity liczby żądań** | 10 | 120 | 1200 | sessionMisc |
                  */
                 429: {
                     headers: {
@@ -6129,6 +7810,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6155,10 +7837,14 @@ export type paths = {
          * @description Otwiera sesję do wysyłki wsadowej faktur. Należy przekazać schemat wysyłanych faktur, informacje o paczce faktur oraz informacje o kluczu używanym do szyfrowania.
          *
          *     > Więcej informacji:
-         *     > - [Przygotowanie paczki faktur](https://github.com/CIRFMF/ksef-docs/blob/main/sesja-wsadowa.md)
+         *     > - [Przygotowanie paczki faktur](https://github.com/CIRFMF/ksef-api/blob/main/sesja-wsadowa.md)
          *     > - [Klucz publiczny Ministerstwa Finansów](/docs/v2/index.html#tag/Certyfikaty-klucza-publicznego)
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `EnforcementOperations`.
          */
         post: {
             parameters: {
@@ -6189,7 +7875,8 @@ export type paths = {
                      *       },
                      *       "encryption": {
                      *         "encryptedSymmetricKey": "bYqmPAglF01AxZim4oNa+1NerhZYfFgLMnvksBprUur1aesQ0Y5jsmOIfCrozfMkF2tjdO+uOsBg4FPlDgjChwN2/tz2Hqwtxq3RkTr1SjY4x8jxJFpPedcS7EI+XO8C+i9mLj7TFx9p/bg07yM9vHtMAk5b88Ay9Qc3+T5Ch1DM2ClR3sVu2DqdlKzmbINY+rhfGtXn58Qo0XRyESGgc6M0iTZVBRPuPXLnD8a1KpOneCpNzLwxgT6Ei3ivLOpPWT53PxkRTaQ8puj6CIiCKo4FHQzHuI/NmrAhYU7TkNm2kymP/OxBgWdg3XB74tqNFfT8RZN1bZXuPhBidDOqa+xsqY3E871FSDmQwZf58HmoNl31XNvpnryiRGfnAISt+m+ELqgksAresVu6E9poUL1yiff+IOHSZABoYpNiqwnbT8qyW1uk8lKLyFVFu+kOsbzBk1OWWHqSkNFDaznDa2MKjHonOXI0uyKaKWvoBFC4dWN1PVumfpSSFAeYgNpAyVrZdcVOuiliEWepTDjGzJoOafTvwr5za2S6B5bPECDpX7JXazV7Olkq7ezG0w8y3olx+0C+NHoCk8B5/cm4gtVHTgKjiLSGpKJVOJABLXFkOyIOjbQsVe4ryX0Qy+SfL7JIQvTWvM5xkCoOMbzLdMo9tNo5qE34sguFI+lIevY=",
-                     *         "initializationVector": "jWpJLNBHJ5pQEGCBglmIAw=="
+                     *         "initializationVector": "jWpJLNBHJ5pQEGCBglmIAw==",
+                     *         "publicKeyId": "tmtCidSRzR4fvNpLU5hMOM6FzamxJf0BBR8IkXIAwsY="
                      *       },
                      *       "offlineMode": false
                      *     }
@@ -6201,6 +7888,7 @@ export type paths = {
                 /** @description Created */
                 201: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -6223,10 +7911,12 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                                   |
-                 *     |---------------------|-----------------------------------------------------|---------------------------------------------------------------------------|
-                 *     | 21157               | Nieprawidłowy rozmiar części pakietu.               | {treść błędu walidacji}                                                   |
-                 *     | 21161               | Przekroczono dozwoloną liczbę części pakietu.       | {treść błędu walidacji}                                                   |
+                 * @description | ExceptionCode       | ExceptionDescription                                                         | Details                                             |
+                 *     |---------------------|------------------------------------------------------------------------------|-----------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21157               | Nieprawidłowy rozmiar części pakietu.                                        | {treść błędu walidacji}                             |
+                 *     | 21161               | Przekroczono dozwoloną liczbę części pakietu.                                | {treść błędu walidacji}                             |
+                 *     | 21470               | Przesłany identyfikator klucza jest nieznany lub wskazuje na wycofany klucz. | Klucz o identyfikatorze {keyId} nie jest wspierany. |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -6235,6 +7925,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6256,9 +7947,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 20 | 60 | batchSession
+                 *     | **Limity liczby żądań** | 10 | 20 | 60 | batchSession |
                  */
                 429: {
                     headers: {
@@ -6267,6 +7958,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6290,7 +7982,11 @@ export type paths = {
          * Zamknięcie sesji wsadowej
          * @description Zamyka sesję wsadową, rozpoczyna procesowanie paczki faktur i generowanie UPO dla prawidłowych faktur oraz zbiorczego UPO dla sesji.
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `EnforcementOperations`.
          */
         post: {
             parameters: {
@@ -6307,6 +8003,7 @@ export type paths = {
                 /** @description No Content */
                 204: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -6327,6 +8024,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6348,9 +8046,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 20 | 60 | batchSession
+                 *     | **Limity liczby żądań** | 20 | 40 | 120 | batchSessionClose |
                  */
                 429: {
                     headers: {
@@ -6359,6 +8057,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6383,10 +8082,14 @@ export type paths = {
          * @description Otwiera sesję do wysyłki pojedynczych faktur. Należy przekazać schemat wysyłanych faktur oraz informacje o kluczu używanym do szyfrowania.
          *
          *     > Więcej informacji:
-         *     > - [Otwarcie sesji interaktywnej](https://github.com/CIRFMF/ksef-docs/blob/main/sesja-interaktywna.md#1-otwarcie-sesji)
+         *     > - [Otwarcie sesji interaktywnej](https://github.com/CIRFMF/ksef-api/blob/main/sesja-interaktywna.md#1-otwarcie-sesji)
          *     > - [Klucz publiczny Ministerstwa Finansów](/docs/v2/index.html#tag/Certyfikaty-klucza-publicznego)
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         post: {
             parameters: {
@@ -6406,7 +8109,8 @@ export type paths = {
                      *       },
                      *       "encryption": {
                      *         "encryptedSymmetricKey": "bdUVjqLj+y2q6aBUuLxxXYAMqeDuIBRTyr+hB96DaWKaGzuVHw9p+Nk9vhzgF/Q5cavK2k6eCh6SdsrWI0s9mFFj4A4UJtsyD8Dn3esLfUZ5A1juuG3q3SBi/XOC/+9W+0T/KdwdE393mbiUNyx1K/0bw31vKJL0COeJIDP7usAMDl42/H1TNvkjk+8iZ80V0qW7D+RZdz+tdiY1xV0f2mfgwJ46V0CpZ+sB9UAssRj+eVffavJ0TOg2b5JaBxE8MCAvrF6rO5K4KBjUmoy7PP7g1qIbm8xI2GO0KnfPOO5OWj8rsotRwBgu7x19Ine3qYUvuvCZlXRGGZ5NHIzWPM4O74+gNalaMgFCsmv8mMhETSU4SfAGmJr9edxPjQSbgD5i2X4eDRDMwvyaAa7CP1b2oICju+0L7Fywd2ZtUcr6El++eTVoi8HYsTArntET++gULT7XXjmb8e3O0nxrYiYsE9GMJ7HBGv3NOoJ1NTm3a7U6+c0ZJiBVLvn6xXw10LQX243xH+ehsKo6djQJKYtqcNPaXtCwM1c9RrsOx/wRXyWCtTffqLiaR0LbYvfMJAcEWceG+RaeAx4p37OiQqdJypd6LAv9/0ECWK8Bip8yyoA+0EYiAJb9YuDz2YlQX9Mx9E9FzFIAsgEQ2w723HZYWgPywLb+dlsum4lTZKQ=",
-                     *         "initializationVector": "OmtDQdl6vkOI1GLKZSjgEg=="
+                     *         "initializationVector": "OmtDQdl6vkOI1GLKZSjgEg==",
+                     *         "publicKeyId": "tmtCidSRzR4fvNpLU5hMOM6FzamxJf0BBR8IkXIAwsY="
                      *       }
                      *     }
                      */
@@ -6417,6 +8121,7 @@ export type paths = {
                 /** @description Created */
                 201: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -6430,8 +8135,10 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                                         | Details                                                |
+                 *     |---------------------|------------------------------------------------------------------------------|--------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21470               | Przesłany identyfikator klucza jest nieznany lub wskazuje na wycofany klucz. | Klucz o identyfikatorze {keyId} nie jest wspierany.    |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -6440,6 +8147,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6461,9 +8169,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | onlineSession
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | onlineSession |
                  */
                 429: {
                     headers: {
@@ -6472,6 +8180,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6495,7 +8204,11 @@ export type paths = {
          * Zamknięcie sesji interaktywnej
          * @description Zamyka sesję interaktywną i rozpoczyna generowanie zbiorczego UPO dla sesji.
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         post: {
             parameters: {
@@ -6512,6 +8225,7 @@ export type paths = {
                 /** @description No Content */
                 204: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content?: never;
@@ -6529,6 +8243,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6550,9 +8265,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | onlineSession
+                 *     | **Limity liczby żądań** | 20 | 60 | 240 | onlineSessionClose |
                  */
                 429: {
                     headers: {
@@ -6561,6 +8276,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6585,9 +8301,13 @@ export type paths = {
          * @description Przyjmuje zaszyfrowaną fakturę oraz jej metadane i rozpoczyna jej przetwarzanie.
          *
          *     > Więcej informacji:
-         *     > - [Wysłanie faktury](https://github.com/CIRFMF/ksef-docs/blob/main/sesja-interaktywna.md#2-wys%C5%82anie-faktury)
+         *     > - [Wysłanie faktury](https://github.com/CIRFMF/ksef-api/blob/main/sesja-interaktywna.md#2-wys%C5%82anie-faktury)
          *
-         *     **Wymagane uprawnienia**: `InvoiceWrite`, `PefInvoiceWrite`, `EnforcementOperations`.
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `InvoiceWrite`, `PefInvoiceWrite`, `EnforcementOperations`.
          */
         post: {
             parameters: {
@@ -6619,6 +8339,7 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -6633,11 +8354,13 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                | Details                                                                                                    |
                  *     |---------------------|-----------------------------------------------------|------------------------------------------------------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
                  *     | 21155               | Przekroczono dozwoloną liczbę faktur w sesji.       | Sesja o numerze referencyjnym {referenceNumber} osiągnęła dozwolony limit liczby faktur {invoiceLimit}.    |
                  *     | 21166               | Korekta techniczna niedostępna.                     | Faktura posiada już przetworzoną prawidłowo korektę techniczną.                                            |
                  *     | 21167               | Status faktury nie pozwala na korektę techniczną.   | Nie można wysłać korekty technicznej do prawidłowo przetworzonej faktury.                                  |
                  *     | 21173               | Brak sesji o wskazanym numerze referencyjnym.       | Sesja o numerze referencyjnym {referenceNumber} nie została odnaleziona.                                   |
                  *     | 21180               | Status sesji nie pozwala na wykonanie operacji.     | Status sesji {code} uniemożliwia wysyłkę faktur.                                                           |
+                 *     | 21184               | Sesja tymczasowo niedostępna.                       | Trwają prace serwisowe i sesja {referenceNumber} jest tymczasowo niedostępna. Spróbuj ponownie później lub otwórz nową sesję, aby wysłać kolejne faktury. |
                  *     | 21402               | Nieprawidłowy rozmiar pliku.                        | Długość treści nie zgadza się z rozmiarem pliku.                                                           |
                  *     | 21403               | Nieprawidłowy skrót pliku.                          | Skrót treści nie zgadza się ze skrótem pliku.                                                              |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
@@ -6648,6 +8371,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6669,9 +8393,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 180 | invoiceSend
+                 *     | **Limity liczby żądań** | 10 | 30 | 180 | invoiceSend |
                  */
                 429: {
                     headers: {
@@ -6680,6 +8404,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6699,7 +8424,30 @@ export type paths = {
         };
         /**
          * Pobranie listy wygenerowanych tokenów
-         * @description **Sortowanie:**
+         * @deprecated
+         * @description **Wycofanie:** operacja jest przestarzała i zostanie wycofana 30.09.2027. Zastępuje ją nowa rewizja: [`GET /tokens/rev2`](/docs/v2/index.html#tag/Tokeny-KSeF/paths/~1tokens~1rev2/get).
+         *
+         *     Zwraca listę metadanych tokenów. Zakres wyników zależy od sposobu uwierzytelnienia oraz uprawnień podmiotu wywołującego.
+         *
+         *     Jeżeli podmiot posiada uprawnienie **CredentialsManage** lub **CredentialsRead**,
+         *     usługa zwraca wszystkie tokeny wygenerowane w danym kontekście niezależnie od metody uwierzytelnienia.
+         *
+         *     Jeżeli podmiot nie posiada żadnego z powyższych uprawnień, zakres wyników jest ograniczony:
+         *     - Dla podmiotu uwierzytelnionego tokenem zwracany jest wyłącznie token użyty do uwierzytelnienia.
+         *     - Dla pozostałych metod uwierzytelnienia zwracane są tokeny,
+         *     których autorem jest wywołujący podmiot – z uwzględnieniem powiązania NIP–PESEL.
+         *
+         *     Statusy tokenów wprowadzone w `rev2` są mapowane na dotychczasowe:
+         *     - `NotYetActive` → `Active`,
+         *     - `AwaitingApproval` → `Active`,
+         *     - `ApprovalExpired` → `Revoked`,
+         *     - `Expired` → `Revoked`.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Sortowanie:**
          *
          *     - dateCreated (Desc)
          */
@@ -6745,6 +8493,11 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -6780,15 +8533,21 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
                  *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
                  *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |   |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6809,18 +8568,32 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
                         "Retry-After"?: components["schemas"]["RetryAfter"];
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6828,9 +8601,18 @@ export type paths = {
         put?: never;
         /**
          * Wygenerowanie nowego tokena
-         * @description Zwraca token, który może być użyty do uwierzytelniania się w KSeF.
+         * @deprecated
+         * @description **Wycofanie:** operacja jest przestarzała i zostanie wycofana 30.09.2027. Zastępuje ją nowa rewizja: [`POST /tokens/rev2`](/docs/v2/index.html#tag/Tokeny-KSeF/paths/~1tokens~1rev2/post).
+         *
+         *     Zwraca token, który może być użyty do uwierzytelniania się w KSeF.
          *
          *     Token może być generowany tylko w kontekście NIP lub identyfikatora wewnętrznego. Jest zwracany tylko raz. Zaczyna być aktywny w momencie gdy jego status zmieni się na `Active`.
+         *
+         *     Token wygenerowany od 01.01.2027 jest ważny do końca 90. dnia od dnia wygenerowania, o ile nie zostanie wcześniej unieważniony.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         post: {
             parameters: {
@@ -6857,13 +8639,18 @@ export type paths = {
                 /** @description Accepted */
                 202: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
                         /**
                          * @example {
                          *       "referenceNumber": "20251010-EC-1DCE3E3000-12ECB5B36E-45",
-                         *       "token": "20251010-EC-1DCE3E3000-12ECB5B36E-45|internalId-5265877635-12345|919f704466624ce29cd5ac7b65ded5e7cccc112eee314f2aaa76e02cd16df7b9"
+                         *       "token": "20251010-EC-1DCE3E3000-12ECB5B36E-45|internalid-5265877635-12345|919f704466624ce29cd5ac7b65ded5e7cccc112eee314f2aaa76e02cd16df7b9"
                          *     }
                          */
                         "application/json": components["schemas"]["GenerateTokenResponse"];
@@ -6872,16 +8659,22 @@ export type paths = {
                 /**
                  * @description | ExceptionCode       | ExceptionDescription                                       | Details |
                  *     |---------------------|------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
                  *     | 26001               | Nie można nadać tokenowi uprawnień których nie posiadasz.  | Informacja o brakujących uprawnieniach. |
                  *     | 26002               | Nie można wygenerować tokena dla obecnego typu kontekstu.  | Informacja o aktualnym i dozwolonych typach kontekstu. |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -6902,18 +8695,32 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
                         "Retry-After"?: components["schemas"]["RetryAfter"];
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -6931,7 +8738,21 @@ export type paths = {
             path?: never;
             cookie?: never;
         };
-        /** Pobranie statusu tokena */
+        /**
+         * Pobranie statusu tokena
+         * @deprecated
+         * @description **Wycofanie:** operacja jest przestarzała i zostanie wycofana 30.09.2027. Zastępuje ją nowa rewizja: [`GET /tokens/rev2/{referenceNumber}`](/docs/v2/index.html#tag/Tokeny-KSeF/paths/~1tokens~1rev2~1%7BreferenceNumber%7D/get).
+         *
+         *     Statusy tokenów wprowadzone w `rev2` są mapowane na dotychczasowe:
+         *     - `NotYetActive` → `Active`,
+         *     - `AwaitingApproval` → `Active`,
+         *     - `ApprovalExpired` → `Revoked`,
+         *     - `Expired` → `Revoked`.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -6947,6 +8768,11 @@ export type paths = {
                 /** @description OK */
                 200: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content: {
@@ -6976,16 +8802,22 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21409               | Token o podanym identyfikatorze nie istnieje. | Token o numerze referencyjnym {referenceNumber} nie został znaleziony.  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -7006,18 +8838,32 @@ export type paths = {
                         "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
                     };
                 };
+                /** @description Gone */
+                410: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["GoneProblemDetails"];
+                    };
+                };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
+                        /** @description Moment, od którego operacja jest przestarzała (RFC 9745), w formacie `@<unix-timestamp>`. */
+                        Deprecation?: string;
                         "Retry-After"?: components["schemas"]["RetryAfter"];
+                        /** @description Moment wyłączenia operacji (RFC 8594), w formacie HTTP-date. Od tego momentu operacja zwraca `410 Gone`. */
+                        Sunset?: string;
                         [name: string]: unknown;
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
@@ -7026,7 +8872,21 @@ export type paths = {
         post?: never;
         /**
          * Unieważnienie tokena
-         * @description Unieważniony token nie pozwoli już na uwierzytelnienie się za jego pomocą. Unieważnienie nie może zostać cofnięte.
+         * @description Unieważnia token o podanym numerze referencyjnym. Zakres tokenów dostępnych do unieważnienia zależy od sposobu uwierzytelnienia oraz uprawnień podmiotu wywołującego.
+         *
+         *     Jeżeli podmiot posiada uprawnienie **CredentialsManage**,
+         *     może unieważnić dowolny aktywny token w danym kontekście niezależnie od metody uwierzytelnienia.
+         *
+         *     Jeżeli podmiot nie posiada powyższego uprawnienia, zakres unieważnienia jest ograniczony:
+         *     - Dla podmiotu uwierzytelnionego tokenem możliwe jest unieważnienie wyłącznie tokena użytego do uwierzytelnienia.
+         *     - Dla pozostałych metod uwierzytelnienia podmiot może unieważnić tokeny,
+         *     których jest autorem – z uwzględnieniem powiązania NIP–PESEL.
+         *
+         *     Unieważniony token nie pozwoli już na uwierzytelnienie się za jego pomocą. Unieważnienie nie może zostać cofnięte.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
          */
         delete: {
             parameters: {
@@ -7043,13 +8903,16 @@ export type paths = {
                 /** @description No Content */
                 204: {
                     headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
                         [name: string]: unknown;
                     };
                     content?: never;
                 };
                 /**
-                 * @description | ExceptionCode | ExceptionDescription | Details |
-                 *     |-|-|-|
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21409               | Token o podanym identyfikatorze nie istnieje. | Token o numerze referencyjnym {referenceNumber} nie został znaleziony.  |
+                 *     | 26004               | Status tokena nie pozwala na wykonanie operacji. | Status {status} tokena {referenceNumber} nie pozwala na jego odwołanie.  |
                  *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
                  */
                 400: {
@@ -7058,6 +8921,7 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
                     };
                 };
                 /** @description Unauthorized */
@@ -7079,9 +8943,9 @@ export type paths = {
                     };
                 };
                 /**
-                 * @description | | req / s | req / min | req / h | grupa
+                 * @description | | req / s | req / min | req / h | grupa |
                  *     | --- | --- | --- | --- | --- |
-                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
                  */
                 429: {
                     headers: {
@@ -7090,10 +8954,672 @@ export type paths = {
                     };
                     content: {
                         "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
                     };
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens/{referenceNumber}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Zatwierdzenie tokena
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *     Zatwierdza token w statusie `AwaitingApproval` wskazany numerem referencyjnym. Zatwierdzenia wymaga wyłącznie token, którego generowanie zainicjowano w `rev2` po uwierzytelnieniu tokenem KSeF. Do czasu zatwierdzenia token nie może być użyty do uwierzytelnienia. Tokeny wygenerowane po uwierzytelnieniu inną metodą lub przez dotychczasowe endpointy nie wymagają zatwierdzenia.
+         *
+         *     Na zatwierdzenie tokena przewidziano 24 godziny od momentu nadania statusu `AwaitingApproval`. Po upływie tego czasu token automatycznie przechodzi w status `ApprovalExpired` i nie może już zostać zatwierdzony ani użyty do uwierzytelnienia. Uzyskanie nowego tokena wymaga ponownego zainicjowania generowania.
+         *
+         *     Token może zatwierdzić:
+         *     * podmiot posiadający uprawnienia właścicielskie (`Owner`),
+         *     * podmiot z uprawnieniem `CredentialsManage`,
+         *     * właściciel tokena, jeśli posiada wszystkie uprawnienia przewidziane dla tego tokena.
+         *
+         *     Właścicielem i autorem tokena jest podmiot, który zainicjował jego generowanie, wskazany w `authorIdentifier`. Zatwierdzenie tokena przez inny podmiot nie zmienia jego autora. Przy zatwierdzaniu jako właściciel tożsamość zatwierdzającego musi być zgodna z typem i wartością `authorIdentifier`.
+         *
+         *     Zatwierdzenie tokena innego podmiotu wymaga uprawnień właścicielskich (`Owner`) lub uprawnienia `CredentialsManage` w danym kontekście.
+         *
+         *     Zatwierdzenie wymaga uwierzytelnienia za pomocą Węzła Krajowego lub podpisu w formacie XAdES akceptowanego w procesie uwierzytelniania w KSeF.
+         *
+         *     Po zatwierdzeniu token przechodzi ze statusu `AwaitingApproval` do `Active` albo `NotYetActive`, zależnie od tego, czy rozpoczął się jego okres ważności.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Numer referencyjny tokena KSeF. */
+                    referenceNumber: components["schemas"]["ReferenceNumber"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21409               | Token o podanym identyfikatorze nie istnieje. | Token o numerze referencyjnym {referenceNumber} nie został znaleziony.  |
+                 *     | 26001               | Nie można nadać tokenowi uprawnień których nie posiadasz.  | Informacja o brakujących uprawnieniach. |
+                 *     | 26004               | Status tokena nie pozwala na wykonanie operacji. | Status {status} tokena {referenceNumber} nie pozwala na jego zatwierdzenie.  |
+                 *     | 26005               | Brak możliwości zatwierdzenia tokena dla wykorzystanego sposobu uwierzytelnienia. | Zatwierdzenie tokena wymaga uwierzytelnienia metodą inną niż token KSeF. |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobranie danych o limicie tokenów
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *     Zwraca informacje o limicie tokenów w bieżącym kontekście oraz liczbę tokenów, które można jeszcze wygenerować.
+         *
+         *     Do limitu wliczają się tokeny w statusach `Active`, `NotYetActive`, `Pending` i `AwaitingApproval`.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Wymagane jedno z uprawnień**: `CredentialsManage`, `CredentialsRead`.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "remaining": 88,
+                         *       "limit": 100
+                         *     }
+                         */
+                        "application/json": components["schemas"]["TokenLimitsResponse"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode | ExceptionDescription | Details |
+                 *     |-|-|-|
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens/rev2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobranie listy wygenerowanych tokenów (rev2)
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *     Zwraca listę metadanych tokenów. Zakres wyników zależy od sposobu uwierzytelnienia oraz uprawnień podmiotu wywołującego.
+         *
+         *     Jeżeli podmiot posiada uprawnienie **CredentialsManage** lub **CredentialsRead**,
+         *     usługa zwraca wszystkie tokeny wygenerowane w danym kontekście niezależnie od metody uwierzytelnienia.
+         *
+         *     Jeżeli podmiot nie posiada żadnego z powyższych uprawnień, zakres wyników jest ograniczony:
+         *     - Dla podmiotu uwierzytelnionego tokenem zwracany jest wyłącznie token użyty do uwierzytelnienia.
+         *     - Dla pozostałych metod uwierzytelnienia zwracane są tokeny,
+         *     których autorem jest wywołujący podmiot – z uwzględnieniem powiązania NIP–PESEL.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         *
+         *     **Sortowanie:**
+         *
+         *     - dateCreated (Desc)
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Umożliwia filtrowanie tokenów po ich twórcy. Wartość parametru jest wyszukiwana w identyfikatorze (operacja nie rozróżnia wielkości liter). Należy podać co najmniej 3 znaki. */
+                    authorIdentifier?: string;
+                    /**
+                     * @description Umożliwia filtrowanie tokenów po ich twórcy. Wartość parametru określa typ identyfikatora w którym będzie wyszukiwany ciąg znaków przekazany w parametrze `authorIdentifier`.
+                     *     | Wartość | Opis |
+                     *     | --- | --- |
+                     *     | Nip | NIP. |
+                     *     | Pesel | PESEL. |
+                     *     | Fingerprint | Odcisk palca certyfikatu. |
+                     */
+                    authorIdentifierType?: components["schemas"]["TokenAuthorIdentifierTypeFilterRev2"];
+                    /** @description Umożliwia filtrowanie tokenów po opisie. Wartość parametru jest wyszukiwana w opisie tokena (operacja nie rozróżnia wielkości liter). Należy podać co najmniej 3 znaki. */
+                    description?: string;
+                    /** @description Rozmiar strony wyników. */
+                    pageSize?: number;
+                    /**
+                     * @description Status tokenów do zwrócenia. W przypadku braku parametru zwracane są wszystkie tokeny. Parametr można przekazać wielokrotnie.
+                     *     | Wartość | Opis |
+                     *     | --- | --- |
+                     *     | Pending | Token został utworzony ale jest jeszcze w trakcie aktywacji i nadawania uprawnień. Nie może być jeszcze wykorzystywany do uwierzytelniania. |
+                     *     | Active | Token jest aktywny i może być wykorzystywany do uwierzytelniania. |
+                     *     | Revoking | Token jest w trakcie unieważniania. Nie może już być wykorzystywany do uwierzytelniania. |
+                     *     | Revoked | Token został unieważniony i nie może być wykorzystywany do uwierzytelniania. |
+                     *     | Failed | Nie udało się aktywować tokena. Należy wygenerować nowy token, obecny nie może być wykorzystywany do uwierzytelniania. |
+                     *     | NotYetActive | Token został wygenerowany poprawnie natomiast, termin jego ważności jeszcze się nie rozpoczął. |
+                     *     | AwaitingApproval | Token został wygenerowany za pomocą tokena KSeF i oczekuje na zatwierdzenie. Do czasu zatwierdzenia nie może być używany do uwierzytelniania. |
+                     *     | ApprovalExpired | Upłynął czas na zatwierdzenie (24 godziny od nadania statusu `AwaitingApproval`). Token nie może już zostać zatwierdzony ani być wykorzystywany do uwierzytelniania. Należy ponownie zainicjować generowanie nowego tokena. |
+                     *     | Expired | Termin ważności tokena upłynął. |
+                     */
+                    status?: components["schemas"]["TokenStatusFilterRev2"][];
+                    /** @description Umożliwia filtrowanie tokenów po dacie rozpoczęcia okresu ważności. Zwracane są tokeny, których `validFrom` przypada w tym samym momencie lub później niż wskazana data. */
+                    validFrom?: string;
+                    /** @description Umożliwia filtrowanie tokenów po dacie zakończenia okresu ważności. Zwracane są tokeny, których `validTo` przypada w tym samym momencie lub wcześniej niż wskazana data. */
+                    validTo?: string;
+                };
+                header?: {
+                    /** @description Token służący do pobrania kolejnej strony wyników. */
+                    "x-continuation-token"?: string;
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "continuationToken": "W3sidG9rZW4iOiIrUklEOn4zeHd0QUlqZUc5VkhCQUFBQUFBQUJBPT0jUlQ6MSNUUkM6MTAjSVNWOjIjSUVPOjY1NTY3I1FDRjo4I0ZQQzpBZ2dBQUFBQUFCQUFBQUFBQUFBQUVBQUFBQUFBQUFBUUFBQUVBRWVFMllFPSIsInJhbmdlIjp7Im1pbiI6IjA1QzFERjIxOUY5OTIwIiwibWF4IjoiRkYifX1d",
+                         *       "tokens": [
+                         *         {
+                         *           "referenceNumber": "20270115-EC-2DD3AFF000-A6B7F19A95-6E",
+                         *           "authorIdentifier": {
+                         *             "type": {
+                         *               "code": "Nip",
+                         *               "rawCode": "Nip",
+                         *               "displayName": "Nip"
+                         *             },
+                         *             "value": "5265877635"
+                         *           },
+                         *           "contextIdentifier": {
+                         *             "type": {
+                         *               "code": "Nip",
+                         *               "rawCode": "Nip",
+                         *               "displayName": "Nip"
+                         *             },
+                         *             "value": "5265877635"
+                         *           },
+                         *           "description": "Wystawianie i przeglądanie faktur.",
+                         *           "requestedPermissions": [
+                         *             {
+                         *               "code": "InvoiceRead",
+                         *               "rawCode": "InvoiceRead",
+                         *               "displayName": "Przeglądanie faktur"
+                         *             },
+                         *             {
+                         *               "code": "InvoiceWrite",
+                         *               "rawCode": "InvoiceWrite",
+                         *               "displayName": "Wystawianie faktur"
+                         *             }
+                         *           ],
+                         *           "dateCreated": "2027-01-15T13:20:52.9919681+00:00",
+                         *           "validFrom": "2027-01-15T13:20:52.9919681+00:00",
+                         *           "validTo": "2027-04-15T13:20:52.9919681+00:00",
+                         *           "status": {
+                         *             "code": "Active",
+                         *             "rawCode": "Active",
+                         *             "displayName": "Token aktywny"
+                         *           }
+                         *         }
+                         *       ]
+                         *     }
+                         */
+                        "application/json": components["schemas"]["QueryTokensResponseRev2"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 21418               | Przekazany token kontynuacji ma nieprawidłowy format. |   |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Wygenerowanie nowego tokena o określonym okresie ważności (rev2)
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *     Zwraca token, który może być użyty do uwierzytelniania w KSeF. Token jest zwracany tylko raz i może być generowany wyłącznie w kontekście NIP lub identyfikatora wewnętrznego. Do uwierzytelniania można go użyć dopiero po uzyskaniu statusu `Active`.
+         *
+         *     Okres ważności tokena określają właściwości `validFrom` i `validTo`:
+         *     * `validFrom` może przypadać najpóźniej na koniec 60. dnia od dnia zainicjowania generowania tokena. Jeśli nie zostanie podana, przyjmuje wartość odpowiadającą momentowi inicjacji.
+         *     * `validTo` może przypadać najpóźniej na koniec 365. dnia od dnia `validFrom`. Jeśli nie zostanie podana, token jest ważny do końca 90. dnia od dnia `validFrom`.
+         *
+         *     Jeśli okres ważności jeszcze się nie rozpoczął, token, który został zatwierdzony lub nie wymaga zatwierdzenia, ma status `NotYetActive`. Każdy token ma niezależny okres ważności. Wygaśnięcie lub unieważnienie tokena użytego do uwierzytelnienia sesji nie wpływa na ważność nowego tokena.
+         *
+         *     Pierwszy token można wygenerować wyłącznie po uwierzytelnieniu za pomocą Węzła Krajowego lub podpisu w formacie XAdES akceptowanego w procesie uwierzytelniania w KSeF. Kolejne tokeny można generować również w sesji uwierzytelnionej tokenem KSeF.
+         *
+         *     Token wygenerowany po uwierzytelnieniu za pomocą Węzła Krajowego lub podpisu XAdES nie wymaga zatwierdzenia. Token wygenerowany w sesji uwierzytelnionej tokenem KSeF otrzymuje status `AwaitingApproval` i przed użyciem musi zostać zatwierdzony osobnym endpointem, po uwierzytelnieniu za pomocą Węzła Krajowego lub podpisu XAdES. Na zatwierdzenie przewidziano 24 godziny od nadania statusu `AwaitingApproval`. Po tym czasie token przechodzi w status `ApprovalExpired` i nie może już zostać zatwierdzony.
+         *
+         *     Maksymalna liczba tokenów w kontekście to 100. Do limitu wliczają się tokeny w statusach `Active`, `NotYetActive`, `Pending` i `AwaitingApproval`, niezależnie od autora i rewizji endpointu, za pomocą której zostały wygenerowane. Próba wygenerowania tokena ponad limit kończy się błędem.
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    /**
+                     * @example {
+                     *       "permissions": [
+                     *         "InvoiceRead",
+                     *         "InvoiceWrite"
+                     *       ],
+                     *       "description": "Wystawianie i przeglądanie faktur.",
+                     *       "validFrom": "2026-11-14T09:48:26.8700925+00:00",
+                     *       "validTo": "2026-11-20T09:48:26.8700925+00:00"
+                     *     }
+                     */
+                    "application/json": WithRequired<components["schemas"]["GenerateTokenRequestRev2"], "permissions" | "description">;
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "referenceNumber": "20251010-EC-1DCE3E3000-12ECB5B36E-45",
+                         *       "token": "20251010-EC-1DCE3E3000-12ECB5B36E-45|internalid-5265877635-12345|919f704466624ce29cd5ac7b65ded5e7cccc112eee314f2aaa76e02cd16df7b9"
+                         *     }
+                         */
+                        "application/json": components["schemas"]["GenerateTokenResponseRev2"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                                 | Details |
+                 *     |---------------------|----------------------------------------------------------------------|---------|
+                 *     | 21001               | Nieczytelna treść.                                                           | {szczegółowy opis błędu}                            |
+                 *     | 26001               | Nie można nadać tokenowi uprawnień których nie posiadasz.            | Informacja o brakujących uprawnieniach. |
+                 *     | 26002               | Nie można wygenerować tokena dla obecnego typu kontekstu.            | Informacja o aktualnym i dozwolonych typach kontekstu. |
+                 *     | 26006               | Osiągnięto limit tokenów w kontekście.                               | Osiągnięto limit tokenów w kontekście. Dopuszczalny limit to: {limit}. |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tokens/rev2/{referenceNumber}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pobranie statusu tokena (rev2)
+         * @description **Dostępność:** operacja będzie dostępna od 01.01.2027.
+         *
+         *
+         *
+         *     **Headers:**
+         *
+         *     `X-Error-Format: problem-details` - ustawienie tego nagłówka powoduje zwracanie błędów w formacie **Problem Details** (`application/problem+json`).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Numer referencyjny tokena KSeF. */
+                    referenceNumber: components["schemas"]["ReferenceNumber"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        "X-System-Warning"?: components["schemas"]["SystemWarning"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        /**
+                         * @example {
+                         *       "referenceNumber": "20251001-EC-220B0CE000-E228129563-96",
+                         *       "authorIdentifier": {
+                         *         "type": {
+                         *           "code": "Nip",
+                         *           "rawCode": "Nip",
+                         *           "displayName": "Nip"
+                         *         },
+                         *         "value": "7762811692"
+                         *       },
+                         *       "contextIdentifier": {
+                         *         "type": {
+                         *           "code": "Nip",
+                         *           "rawCode": "Nip",
+                         *           "displayName": "Nip"
+                         *         },
+                         *         "value": "5265877635"
+                         *       },
+                         *       "description": "Wystawianie i przeglądanie faktur.",
+                         *       "requestedPermissions": [
+                         *         {
+                         *           "code": "InvoiceRead",
+                         *           "rawCode": "InvoiceRead",
+                         *           "displayName": "Przeglądanie faktur"
+                         *         },
+                         *         {
+                         *           "code": "InvoiceWrite",
+                         *           "rawCode": "InvoiceWrite",
+                         *           "displayName": "Wystawianie faktur"
+                         *         }
+                         *       ],
+                         *       "dateCreated": "2026-11-10T12:23:56.0154302+00:00",
+                         *       "validFrom": "2026-11-14T09:48:26.8700925+00:00",
+                         *       "validTo": "2026-11-20T09:48:26.8700925+00:00",
+                         *       "status": {
+                         *         "code": "Pending",
+                         *         "rawCode": "Pending",
+                         *         "displayName": "Token w trakcie aktywacji"
+                         *       }
+                         *     }
+                         */
+                        "application/json": components["schemas"]["TokenStatusResponseRev2"];
+                    };
+                };
+                /**
+                 * @description | ExceptionCode       | ExceptionDescription                                | Details                                                     |
+                 *     |---------------------|-----------------------------------------------------|-------------------------------------------------------------|
+                 *     | 21409               | Token o podanym identyfikatorze nie istnieje. | Token o numerze referencyjnym {referenceNumber} nie został znaleziony.  |
+                 *     | 21405 | Błąd walidacji danych wejściowych. | {treść błędu z walidatora} |
+                 */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ExceptionResponse"];
+                        "application/problem+json": components["schemas"]["BadRequestProblemDetails"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["UnauthorizedProblemDetails"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ForbiddenProblemDetails"];
+                    };
+                };
+                /**
+                 * @description | | req / s | req / min | req / h | grupa |
+                 *     | --- | --- | --- | --- | --- |
+                 *     | **Limity liczby żądań** | 10 | 30 | 120 | other |
+                 */
+                429: {
+                    headers: {
+                        "Retry-After"?: components["schemas"]["RetryAfter"];
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TooManyRequestsResponse"];
+                        "application/problem+json": components["schemas"]["TooManyRequestsProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7113,6 +9639,20 @@ export type components = {
         };
         /** @enum {string} */
         AmountType: "Brutto" | "Netto" | "Vat";
+        ApiError: {
+            /**
+             * Format: int32
+             * @description Kod błędu.
+             */
+            code: number;
+            /** @description Ogólny opis błędu odpowiadający danemu kodowi. */
+            description: string;
+            /**
+             * @description Lista szczegółowych komunikatów opisujących konkretny błąd.
+             *     Może zawierać wiele wpisów dla jednego kodu błędu.
+             */
+            details?: string[] | null;
+        };
         AuthenticationChallengeResponse: {
             challenge: components["schemas"]["Challenge"];
             /** @description Adres IP klienta. */
@@ -7193,6 +9733,64 @@ export type components = {
              *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowy czas tokena |
              *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token unieważniony |
              *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nieaktywny |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token poza okresem ważności |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe szyfrowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe kodowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nie może być użyty w kontekście {contextIdentifier} |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Nieważny certyfikat |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Błąd weryfikacji łańcucha certyfikatów |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Niezaufany łańcuch certyfikatów |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Certyfikat odwołany |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Certyfikat zawieszony |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Niepoprawny certyfikat |
+             *     | 470 | Uwierzytelnianie zakończone niepowodzeniem | Próba wykorzystania metod autoryzacyjnych osoby zmarłej |
+             *     | 480 | Uwierzytelnienie zablokowane | Podejrzenie incydentu bezpieczeństwa. Skontaktuj się z Ministerstwem Finansów przez formularz zgłoszeniowy. |
+             *     | 500 | Nieznany błąd | - |
+             *     | 550 | Operacja została anulowana przez system | Przetwarzanie zostało przerwane z przyczyn wewnętrznych systemu. Spróbuj ponownie |
+             */
+            status: components["schemas"]["StatusInfo"];
+        };
+        AuthenticationListItemRev2: {
+            /** @description Użyta metoda uwierzytelnienia. */
+            authenticationMethodInfo: WithRequired<components["schemas"]["AuthenticationMethodInfoRev2"], "category" | "code" | "displayName">;
+            /** @description Czy sesja jest powiązana z aktualnie używanym tokenem. */
+            readonly isCurrent?: boolean;
+            /** @description Czy został już wydany refresh token powiązany z danym uwierzytelnieniem. */
+            isTokenRedeemed?: boolean | null;
+            /**
+             * Format: date-time
+             * @description Data ostatniego odświeżenia tokena.
+             */
+            lastTokenRefreshDate?: string | null;
+            /** @description Numer referencyjny sesji uwierzytelnienia. */
+            referenceNumber: components["schemas"]["ReferenceNumber"];
+            /**
+             * Format: date-time
+             * @description Termin ważności refresh tokena (o ile nie zostanie wcześniej unieważniony).
+             */
+            refreshTokenValidUntil?: string | null;
+            /**
+             * Format: date-time
+             * @description Data rozpoczęcia operacji uwierzytelnienia.
+             */
+            startDate: string;
+            /**
+             * @description Informacje o aktualnym statusie.
+             *     | Code | Description | Details |
+             *     | --- | --- | --- |
+             *     | 100 | Uwierzytelnianie w toku | - |
+             *     | 200 | Uwierzytelnianie zakończone sukcesem | - |
+             *     | 415 | Uwierzytelnianie zakończone niepowodzeniem | Brak przypisanych uprawnień |
+             *     | 425 | Uwierzytelnienie unieważnione  | Uwierzytelnienie i powiązane refresh tokeny zostały unieważnione przez użytkownika |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe wyzwanie autoryzacyjne |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowy token |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowy czas tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token unieważniony |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nieaktywny |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token poza okresem ważności |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe szyfrowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe kodowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nie może być użyty w kontekście {contextIdentifier} |
              *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Nieważny certyfikat |
              *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Błąd weryfikacji łańcucha certyfikatów |
              *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Niezaufany łańcuch certyfikatów |
@@ -7211,6 +9809,12 @@ export type components = {
             continuationToken?: string | null;
             /** @description Lista sesji uwierzytelniania. */
             items: components["schemas"]["AuthenticationListItem"][];
+        };
+        AuthenticationListResponseRev2: {
+            /** @description Token służący do pobrania kolejnej strony wyników. Jeśli jest pusty, to nie ma kolejnych stron. */
+            continuationToken?: string | null;
+            /** @description Lista sesji uwierzytelniania. */
+            items: components["schemas"]["AuthenticationListItemRev2"][];
         };
         /**
          * @description Metoda uwierzytelnienia.
@@ -7236,6 +9840,32 @@ export type components = {
          * @enum {string}
          */
         AuthenticationMethodCategory: "XadesSignature" | "NationalNode" | "Token" | "Other";
+        AuthenticationMethodCategoryRev2: {
+            /**
+             * @description Kod wartości słownikowej.
+             *     | Code | DisplayName | Opis |
+             *     | --- | --- | --- |
+             *     | XadesSignature | Podpis XAdES | Uwierzytelnienie podpisem XAdES. |
+             *     | NationalNode | Węzeł Krajowy | Uwierzytelnienie za pomocą Węzła Krajowego. |
+             *     | Token | Token | Uwierzytelnienie tokenem. |
+             *     | FutureValue |  | Kategoria metody uwierzytelnienia nieznana w momencie wydania            bieżącej wersji modelu.            Rzeczywisty kod kategorii jest dostępny w polu `rawCode`,            a jej nazwa w polu `displayName`. |
+             */
+            code: components["schemas"]["AuthenticationMethodCategoryRev2Code"];
+            /** @description Nazwa przeznaczona do prezentacji użytkownikowi. */
+            displayName: string;
+            /** @description Oryginalny kod wartości słownikowej. */
+            rawCode: string;
+        };
+        /**
+         * @description | Code | DisplayName | Opis |
+         *     | --- | --- | --- |
+         *     | XadesSignature | Podpis XAdES | Uwierzytelnienie podpisem XAdES. |
+         *     | NationalNode | Węzeł Krajowy | Uwierzytelnienie za pomocą Węzła Krajowego. |
+         *     | Token | Token | Uwierzytelnienie tokenem. |
+         *     | FutureValue |  | Kategoria metody uwierzytelnienia nieznana w momencie wydania            bieżącej wersji modelu.            Rzeczywisty kod kategorii jest dostępny w polu `rawCode`,            a jej nazwa w polu `displayName`. |
+         * @enum {string}
+         */
+        AuthenticationMethodCategoryRev2Code: "XadesSignature" | "NationalNode" | "Token" | "FutureValue";
         AuthenticationMethodInfo: {
             /**
              * @description Kategoria metody uwierzytelnienia.
@@ -7251,6 +9881,14 @@ export type components = {
             code: string;
             /** @description Nazwa metody uwierzytelnienia do wyświetlenia użytkownikowi. */
             readonly displayName: string;
+        };
+        AuthenticationMethodInfoRev2: {
+            /** @description Kategoria metody uwierzytelnienia. */
+            category: components["schemas"]["AuthenticationMethodCategoryRev2"];
+            /** @description Kod metody uwierzytelnienia. */
+            code: string;
+            /** @description Nazwa metody uwierzytelnienia do wyświetlenia użytkownikowi. */
+            displayName: string;
         };
         AuthenticationOperationStatusResponse: {
             /**
@@ -7299,6 +9937,60 @@ export type components = {
              *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowy czas tokena |
              *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token unieważniony |
              *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nieaktywny |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token poza okresem ważności |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe szyfrowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe kodowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nie może być użyty w kontekście {contextIdentifier} |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Nieważny certyfikat |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Błąd weryfikacji łańcucha certyfikatów |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Niezaufany łańcuch certyfikatów |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Certyfikat odwołany |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Certyfikat zawieszony |
+             *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Niepoprawny certyfikat |
+             *     | 470 | Uwierzytelnianie zakończone niepowodzeniem | Próba wykorzystania metod autoryzacyjnych osoby zmarłej |
+             *     | 480 | Uwierzytelnienie zablokowane | Podejrzenie incydentu bezpieczeństwa. Skontaktuj się z Ministerstwem Finansów przez formularz zgłoszeniowy. |
+             *     | 500 | Nieznany błąd | - |
+             *     | 550 | Operacja została anulowana przez system | Przetwarzanie zostało przerwane z przyczyn wewnętrznych systemu. Spróbuj ponownie |
+             */
+            status: components["schemas"]["StatusInfo"];
+        };
+        AuthenticationOperationStatusResponseRev2: {
+            /** @description Użyta metoda uwierzytelnienia. */
+            authenticationMethodInfo: WithRequired<components["schemas"]["AuthenticationMethodInfoRev2"], "category" | "code" | "displayName">;
+            /** @description Czy został już wydany refresh token powiązany z danym uwierzytelnieniem. */
+            isTokenRedeemed?: boolean | null;
+            /**
+             * Format: date-time
+             * @description Data ostatniego odświeżenia tokena.
+             */
+            lastTokenRefreshDate?: string | null;
+            /**
+             * Format: date-time
+             * @description Termin ważności refresh tokena (o ile nie zostanie wcześniej unieważniony).
+             */
+            refreshTokenValidUntil?: string | null;
+            /**
+             * Format: date-time
+             * @description Data rozpoczęcia operacji uwierzytelnienia.
+             */
+            startDate: string;
+            /**
+             * @description Informacje o aktualnym statusie.
+             *     | Code | Description | Details |
+             *     | --- | --- | --- |
+             *     | 100 | Uwierzytelnianie w toku | - |
+             *     | 200 | Uwierzytelnianie zakończone sukcesem | - |
+             *     | 415 | Uwierzytelnianie zakończone niepowodzeniem | Brak przypisanych uprawnień |
+             *     | 425 | Uwierzytelnienie unieważnione  | Uwierzytelnienie i powiązane refresh tokeny zostały unieważnione przez użytkownika |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe wyzwanie autoryzacyjne |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowy token |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowy czas tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token unieważniony |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nieaktywny |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token poza okresem ważności |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe szyfrowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Nieprawidłowe kodowanie tokena |
+             *     | 450 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędnego tokenu | Token nie może być użyty w kontekście {contextIdentifier} |
              *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Nieważny certyfikat |
              *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Błąd weryfikacji łańcucha certyfikatów |
              *     | 460 | Uwierzytelnianie zakończone niepowodzeniem z powodu błędu certyfikatu | Niezaufany łańcuch certyfikatów |
@@ -7322,7 +10014,7 @@ export type components = {
             /**
              * @description Token umożliwiający odświeżenie tokenu dostępu.
              *     > Więcej informacji:
-             *     > - [Odświeżanie tokena](https://github.com/CIRFMF/ksef-docs/blob/main/uwierzytelnianie.md#5-od%C5%9Bwie%C5%BCenie-tokena-dost%C4%99powego-accesstoken)
+             *     > - [Odświeżanie tokena](https://github.com/CIRFMF/ksef-api/blob/main/uwierzytelnianie.md#5-od%C5%9Bwie%C5%BCenie-tokena-dost%C4%99powego-accesstoken)
              */
             refreshToken: WithRequired<components["schemas"]["TokenInfo"], "token" | "validUntil">;
         };
@@ -7341,7 +10033,57 @@ export type components = {
             /** @description Lista dozwolonych adresów IP. */
             allowedIps?: components["schemas"]["AllowedIps"] | null;
         };
+        /**
+         * @example {
+         *       "title": "Bad Request",
+         *       "status": 400,
+         *       "instance": "{{uri_path}}",
+         *       "detail": "Żądanie jest nieprawidłowe.",
+         *       "errors": [
+         *         {
+         *           "code": 21405,
+         *           "description": "Błąd walidacji danych wejściowych.",
+         *           "details": [
+         *             "Wskazany kod formularza nie jest wspierany."
+         *           ]
+         *         },
+         *         {
+         *           "code": 21157,
+         *           "description": "Nieprawidłowy rozmiar części pakietu.",
+         *           "details": [
+         *             "Rozmiar części 1 przekroczył dozwolony rozmiar 100MB."
+         *           ]
+         *         }
+         *       ],
+         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00",
+         *       "traceId": "673843e023c432286660bc0501a3af44"
+         *     }
+         */
+        BadRequestProblemDetails: {
+            /** @description Ogólny opis problemu. */
+            detail: string;
+            /** @description Lista błędów powiązanych z żądaniem. */
+            errors: components["schemas"]["ApiError"][];
+            /** @description URI identyfikujące konkretne wystąpienie błędu. */
+            instance: string;
+            /**
+             * Format: int32
+             * @description 400
+             */
+            status: number;
+            /**
+             * Format: date-time
+             * @description Data i czas wystąpienia błędu w UTC.
+             */
+            timestamp: string;
+            /** @description Bad Request */
+            title: string;
+            /** @description Identyfikator śledzenia błędu. */
+            traceId: string;
+        };
         BatchFileInfo: {
+            /** @description Typ kompresji pliku paczki. Obsługiwane typy: Zip oraz TarGz. Domyślna kompresja to Zip. */
+            compressionType?: components["schemas"]["CompressionType"] | null;
             /** @description Skrót SHA256 pliku paczki, zakodowany w formacie Base64. */
             fileHash: components["schemas"]["Sha256HashBase64"];
             /** @description Informacje o częściach pliku paczki. Maksymalna liczba części to 50. Maksymalny dozwolony rozmiar części przed zaszyfrowaniem to 100MB. */
@@ -7555,6 +10297,130 @@ export type components = {
              */
             revokedDate?: string | null;
         };
+        CollectiveIdentifierEffectiveContextLimits: {
+            /**
+             * Format: int32
+             * @description Maksymalna ilość faktur które można przesłać w pojedynczym identyfikatorze zbiorczym.
+             */
+            maxInvoices: number;
+        };
+        CollectiveIdentifierInvoice: {
+            /** @description Opis */
+            description?: string | null;
+            /**
+             * @description Numer ksef faktury.
+             *
+             *     Jedna faktura może zostać przypisana do maksymalnie 132 identyfikatorów zbiorczych w ramach jednego kontekstu.
+             */
+            ksefNumber: components["schemas"]["KsefNumber"];
+            /** @description Dane o płatności za fakturę */
+            payment?: WithRequired<components["schemas"]["CollectiveIdentifierInvoicePayment"], "amount" | "currency"> | null;
+        };
+        CollectiveIdentifierInvoicePayment: {
+            /**
+             * Format: double
+             * @description Kwota płatności za fakturę.
+             */
+            amount: number;
+            /** @description Kod waluty. */
+            currency: components["schemas"]["CurrencyCode"];
+        };
+        CollectiveIdentifierInvoicesQueryRequest: {
+            /** @description Numery identyfikatorów zbiorczych. Maksymalna liczba to 10. */
+            collectiveIdentifierNumbers: string[];
+        };
+        CollectiveIdentifierInvoicesQueryResponse: {
+            /** @description Token służący do pobrania kolejnej strony wyników. Jeśli jest pusty, to nie ma kolejnych stron. */
+            continuationToken?: string | null;
+            /** @description Lista faktur. */
+            invoices: components["schemas"]["CollectiveIdentifierInvoicesQueryResponseItem"][];
+        };
+        CollectiveIdentifierInvoicesQueryResponseItem: {
+            /** @description Numer identyfikatora zbiorczego. */
+            collectiveIdentifierNumber: string;
+            /** @description Opis */
+            description?: string | null;
+            /** @description Określa czy informacje o szczegółach zostały ukryte z powodu braku dostępu do faktury. */
+            detailsHidden: boolean;
+            /** @description Numer ksef faktury. */
+            ksefNumber: components["schemas"]["KsefNumber"];
+            /** @description Dane o płatności za fakturę */
+            payment?: WithRequired<components["schemas"]["CollectiveIdentifierInvoicesQueryResponseItemPayment"], "amount" | "currency"> | null;
+        };
+        CollectiveIdentifierInvoicesQueryResponseItemPayment: {
+            /**
+             * Format: double
+             * @description Kwota płatności za fakturę.
+             */
+            amount: number;
+            /** @description Kod waluty. */
+            currency: string;
+        };
+        CollectiveIdentifiersByKsefNumberQueryResponse: {
+            /** @description Lista identyfikatorów zbiorczych. */
+            collectiveIdentifiers: components["schemas"]["CollectiveIdentifiersByKsefNumberQueryResponseItem"][];
+            /** @description Token służący do pobrania kolejnej strony wyników. Jeśli jest pusty, to nie ma kolejnych stron. */
+            continuationToken?: string | null;
+        };
+        CollectiveIdentifiersByKsefNumberQueryResponseItem: {
+            /** @description Numer identyfikatora zbiorczego. */
+            collectiveIdentifierNumber: string;
+            /** @description Określa czy identyfikator zbiorczy został wygenerowany w bieżącym kontekście. */
+            createdInCurrentContext: boolean;
+            /**
+             * Format: date-time
+             * @description Data utworzenia identyfikatora zbiorczego.
+             */
+            dateCreated: string;
+        };
+        CollectiveIdentifiersQueryRequest: {
+            /** @description Numer identyfikatora zbiorczego. */
+            collectiveIdentifierNumber?: string | null;
+            /** @description Określa czy identyfikator zbiorczy został wygenerowany w bieżącym kontekście. */
+            createdInCurrentContext?: boolean | null;
+            /**
+             * Format: date-time
+             * @description Data utworzenia identyfikatora zbiorczego (od), maksymalny przedział czasu to 100 dni.
+             */
+            dateCreatedFrom: string;
+            /**
+             * Format: date-time
+             * @description Data utworzenia identyfikatora zbiorczego (do).
+             */
+            dateCreatedTo: string;
+            /**
+             * Format: int32
+             * @description Liczba faktur w identyfikatorze zbiorczym (od).
+             */
+            invoiceCountFrom?: number | null;
+            /**
+             * Format: int32
+             * @description Liczba faktur w identyfikatorze zbiorczym (do).
+             */
+            invoiceCountTo?: number | null;
+        };
+        CollectiveIdentifiersQueryResponse: {
+            /** @description Lista identyfikatorów zbiorczych. */
+            collectiveIdentifiers: components["schemas"]["CollectiveIdentifiersQueryResponseItem"][];
+            /** @description Token służący do pobrania kolejnej strony wyników. Jeśli jest pusty, to nie ma kolejnych stron. */
+            continuationToken?: string | null;
+        };
+        CollectiveIdentifiersQueryResponseItem: {
+            /** @description Numer identyfikatora zbiorczego. */
+            collectiveIdentifierNumber: string;
+            /** @description Określa czy identyfikator zbiorczy został wygenerowany w bieżącym kontekście. */
+            createdInCurrentContext: boolean;
+            /**
+             * Format: date-time
+             * @description Data utworzenia identyfikatora zbiorczego.
+             */
+            dateCreated: string;
+            /**
+             * Format: int32
+             * @description Liczba faktura składająca się na identyfikator zbiorczy.
+             */
+            invoiceCount: number;
+        };
         /**
          * @description | Wartość | Opis |
          *     | --- | --- |
@@ -7566,10 +10432,26 @@ export type components = {
          */
         CommonSessionStatus: "InProgress" | "Succeeded" | "Failed" | "Cancelled";
         /** @enum {string} */
-        CurrencyCode: "AED" | "AFN" | "ALL" | "AMD" | "ANG" | "AOA" | "ARS" | "AUD" | "AWG" | "AZN" | "BAM" | "BBD" | "BDT" | "BGN" | "BHD" | "BIF" | "BMD" | "BND" | "BOB" | "BOV" | "BRL" | "BSD" | "BTN" | "BWP" | "BYN" | "BZD" | "CAD" | "CDF" | "CHE" | "CHF" | "CHW" | "CLF" | "CLP" | "CNY" | "COP" | "COU" | "CRC" | "CUC" | "CUP" | "CVE" | "CZK" | "DJF" | "DKK" | "DOP" | "DZD" | "EGP" | "ERN" | "ETB" | "EUR" | "FJD" | "FKP" | "GBP" | "GEL" | "GGP" | "GHS" | "GIP" | "GMD" | "GNF" | "GTQ" | "GYD" | "HKD" | "HNL" | "HRK" | "HTG" | "HUF" | "IDR" | "ILS" | "IMP" | "INR" | "IQD" | "IRR" | "ISK" | "JEP" | "JMD" | "JOD" | "JPY" | "KES" | "KGS" | "KHR" | "KMF" | "KPW" | "KRW" | "KWD" | "KYD" | "KZT" | "LAK" | "LBP" | "LKR" | "LRD" | "LSL" | "LYD" | "MAD" | "MDL" | "MGA" | "MKD" | "MMK" | "MNT" | "MOP" | "MRU" | "MUR" | "MVR" | "MWK" | "MXN" | "MXV" | "MYR" | "MZN" | "NAD" | "NGN" | "NIO" | "NOK" | "NPR" | "NZD" | "OMR" | "PAB" | "PEN" | "PGK" | "PHP" | "PKR" | "PLN" | "PYG" | "QAR" | "RON" | "RSD" | "RUB" | "RWF" | "SAR" | "SBD" | "SCR" | "SDG" | "SEK" | "SGD" | "SHP" | "SLL" | "SOS" | "SRD" | "SSP" | "STN" | "SVC" | "SYP" | "SZL" | "THB" | "TJS" | "TMT" | "TND" | "TOP" | "TRY" | "TTD" | "TWD" | "TZS" | "UAH" | "UGX" | "USD" | "USN" | "UYI" | "UYU" | "UYW" | "UZS" | "VES" | "VND" | "VUV" | "WST" | "XAF" | "XAG" | "XAU" | "XBA" | "XBB" | "XBC" | "XBD" | "XCD" | "XCG" | "XDR" | "XOF" | "XPD" | "XPF" | "XPT" | "XSU" | "XUA" | "XXX" | "YER" | "ZAR" | "ZMW" | "ZWL";
+        CompressionType: "Zip" | "TarGz";
+        CreateInternalIdRequest: {
+            /** @description Identyfikator wewnętrzny. */
+            id: string;
+            /** @description Nazwa jednostki. */
+            name: string;
+        };
+        /** @enum {string} */
+        CurrencyCode: "AED" | "AFN" | "ALL" | "AMD" | "ANG" | "AOA" | "ARS" | "AUD" | "AWG" | "AZN" | "BAM" | "BBD" | "BDT" | "BGN" | "BHD" | "BIF" | "BMD" | "BND" | "BOB" | "BOV" | "BRL" | "BSD" | "BTN" | "BWP" | "BYN" | "BZD" | "CAD" | "CDF" | "CHE" | "CHF" | "CHW" | "CLF" | "CLP" | "CNY" | "COP" | "COU" | "CRC" | "CUC" | "CUP" | "CVE" | "CZK" | "DJF" | "DKK" | "DOP" | "DZD" | "EGP" | "ERN" | "ETB" | "EUR" | "FJD" | "FKP" | "GBP" | "GEL" | "GGP" | "GHS" | "GIP" | "GMD" | "GNF" | "GTQ" | "GYD" | "HKD" | "HNL" | "HRK" | "HTG" | "HUF" | "IDR" | "ILS" | "IMP" | "INR" | "IQD" | "IRR" | "ISK" | "JEP" | "JMD" | "JOD" | "JPY" | "KES" | "KGS" | "KHR" | "KMF" | "KPW" | "KRW" | "KWD" | "KYD" | "KZT" | "LAK" | "LBP" | "LKR" | "LRD" | "LSL" | "LYD" | "MAD" | "MDL" | "MGA" | "MKD" | "MMK" | "MNT" | "MOP" | "MRU" | "MUR" | "MVR" | "MWK" | "MXN" | "MXV" | "MYR" | "MZN" | "NAD" | "NGN" | "NIO" | "NOK" | "NPR" | "NZD" | "OMR" | "PAB" | "PEN" | "PGK" | "PHP" | "PKR" | "PLN" | "PYG" | "QAR" | "RON" | "RSD" | "RUB" | "RWF" | "SAR" | "SBD" | "SCR" | "SDG" | "SEK" | "SGD" | "SHP" | "SLL" | "SOS" | "SRD" | "SSP" | "STN" | "SVC" | "SYP" | "SZL" | "THB" | "TJS" | "TMT" | "TND" | "TOP" | "TRY" | "TTD" | "TWD" | "TZS" | "UAH" | "UGX" | "USD" | "USN" | "UYI" | "UYU" | "UYW" | "UZS" | "VES" | "VND" | "VUV" | "WST" | "XAF" | "XAG" | "XAU" | "XBA" | "XBB" | "XBC" | "XBD" | "XCD" | "XCG" | "XDR" | "XOF" | "XPD" | "XPF" | "XPT" | "XSU" | "XUA" | "XXX" | "YER" | "ZAR" | "ZMW" | "ZWL" | "CNH" | "VED" | "XTS" | "ZWG" | "SLE";
         EffectiveApiRateLimits: {
-            /** @description Limity dla otwierania/zamykania sesji wsadowych. */
+            /** @description Limity dla anonimowych operacji API (nieuwierzytelnionych). */
+            anonymous: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
+            /** @description Limity dla otwierania sesji wsadowych. */
             batchSession: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
+            /** @description Limity dla zamykania sesji wsadowych. */
+            batchSessionClose: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
+            /** @description Limity dla identyfikatorów zbiorczych */
+            collectiveIdentifier: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
+            /** @description Limity globalne dla wszystkich operacji API (per adres IP). */
+            global: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
             /** @description Limity dla pobierania faktur po numerze KSeF. */
             invoiceDownload: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
             /** @description Limity dla eksportu paczki faktur. */
@@ -7582,8 +10464,10 @@ export type components = {
             invoiceSend: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
             /** @description Limity dla pobierania statusu faktury z sesji. */
             invoiceStatus: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
-            /** @description Limity dla otwierania/zamykania sesji interaktywnych. */
+            /** @description Limity dla otwierania sesji interaktywnych. */
             onlineSession: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
+            /** @description Limity dla zamykania sesji interaktywnych. */
+            onlineSessionClose: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
             /** @description Limity dla pozostałych operacji API. */
             other: WithRequired<components["schemas"]["EffectiveApiRateLimitValues"], "perSecond" | "perMinute" | "perHour">;
             /** @description Limity dla pobierania listy faktur w sesji. */
@@ -7613,8 +10497,12 @@ export type components = {
         EffectiveContextLimits: {
             /** @description Limity dla sesji wsadowych. */
             batchSession: WithRequired<components["schemas"]["BatchSessionEffectiveContextLimits"], "maxInvoiceSizeInMB" | "maxInvoiceWithAttachmentSizeInMB" | "maxInvoices">;
+            /** @description Limity dla identyfikatorów zbiorczych. */
+            collectiveIdentifier: WithRequired<components["schemas"]["CollectiveIdentifierEffectiveContextLimits"], "maxInvoices">;
             /** @description Limity dla sesji interaktywnych. */
             onlineSession: WithRequired<components["schemas"]["OnlineSessionEffectiveContextLimits"], "maxInvoiceSizeInMB" | "maxInvoiceWithAttachmentSizeInMB" | "maxInvoices">;
+            /** @description Limity dla tokenów KSeF. */
+            tokens: WithRequired<components["schemas"]["TokensEffectiveContextLimits"], "maxTokens">;
         };
         EffectiveSubjectLimits: {
             certificate?: components["schemas"]["CertificateEffectiveSubjectLimits"] | null;
@@ -7633,6 +10521,11 @@ export type components = {
              * @description Wektor inicjalizujący (IV) o długości 16 bajtów, używany do szyfrowania symetrycznego, zakodowany w formacie Base64.
              */
             initializationVector: string;
+            /**
+             * Format: byte
+             * @description Identyfikator klucza publicznego użytego do szyfrowania.
+             */
+            publicKeyId?: string | null;
         };
         EnrollCertificateRequest: {
             /** @description Nazwa własna certyfikatu. */
@@ -7854,7 +10747,7 @@ export type components = {
             startDate: string;
         };
         /** @enum {string} */
-        EntityPermissionItemScope: "InvoiceWrite" | "InvoiceRead";
+        EntityPermissionItemScope: "InvoiceWrite" | "InvoiceRead" | "CollectiveIdentifierManage";
         /**
          * @description Identyfikator kontekstu podmiotu, który nadał uprawnienia do obsługi faktur.
          *     | Type | Value |
@@ -7924,7 +10817,7 @@ export type components = {
         /** @enum {string} */
         EntityPermissionsSubordinateEntityIdentifierType: "Nip";
         /** @enum {string} */
-        EntityPermissionType: "InvoiceWrite" | "InvoiceRead";
+        EntityPermissionType: "InvoiceWrite" | "InvoiceRead" | "CollectiveIdentifierManage";
         EntityRole: {
             /** @description Opis roli. */
             description: string;
@@ -8108,7 +11001,7 @@ export type components = {
             subjectIdentifier: WithRequired<components["schemas"]["EuEntityPermissionsSubjectIdentifier"], "type" | "value">;
         };
         /** @enum {string} */
-        EuEntityPermissionsQueryPermissionType: "VatUeManage" | "InvoiceWrite" | "InvoiceRead" | "Introspection";
+        EuEntityPermissionsQueryPermissionType: "VatUeManage" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "CollectiveIdentifierManage";
         EuEntityPermissionsQueryRequest: {
             /** @description Odcisk palca certyfikatu kwalifikowanego uprawnionego (contains). */
             authorizedFingerprintIdentifier?: string | null;
@@ -8167,7 +11060,7 @@ export type components = {
          */
         EuEntityPermissionSubjectDetailsType: "PersonByFingerprintWithIdentifier" | "PersonByFingerprintWithoutIdentifier" | "EntityByFingerprint";
         /** @enum {string} */
-        EuEntityPermissionType: "InvoiceWrite" | "InvoiceRead";
+        EuEntityPermissionType: "InvoiceWrite" | "InvoiceRead" | "CollectiveIdentifierManage";
         ExceptionDetails: {
             details?: string[] | null;
             /** Format: int32 */
@@ -8184,6 +11077,7 @@ export type components = {
             timestamp?: string;
         };
         /**
+         * @deprecated
          * @example {
          *       "exception": {
          *         "exceptionDetailList": [
@@ -8215,6 +11109,7 @@ export type components = {
          *       "title": "Forbidden",
          *       "status": 403,
          *       "detail": "Brak wymaganych uprawnień do wykonania operacji w bieżącym kontekście.",
+         *       "instance": "{{uri_path}}",
          *       "reasonCode": "missing-permissions",
          *       "security": {
          *         "requiredAnyOfPermissions": [
@@ -8222,9 +11117,11 @@ export type components = {
          *           "InvoiceWrite"
          *         ],
          *         "presentPermissions": [
-         *           "CredentialsManage"
+         *           "CredentialsRead"
          *         ]
-         *       }
+         *       },
+         *       "traceId": "673843e023c432286660bc0501a3af44",
+         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00"
          *     }
          */
         ForbiddenProblemDetails: {
@@ -8263,6 +11160,11 @@ export type components = {
              * @description 403
              */
             status: number;
+            /**
+             * Format: date-time
+             * @description Data i czas wystąpienia błędu w UTC.
+             */
+            timestamp?: string;
             /** @description Forbidden */
             title: string;
             /** @description Identyfikator śledzenia błędu. */
@@ -8276,17 +11178,85 @@ export type components = {
             /** @description Wartość */
             value: string;
         };
+        GenerateCollectiveIdentifierRequest: {
+            /** @description Lista faktur wchodząca w skład identyfikatora zbiorczego. Domyślny [limit](https://github.com/CIRFMF/ksef-api/blob/main/limity/limity.md) faktur wynosi 500. */
+            invoices: components["schemas"]["CollectiveIdentifierInvoice"][];
+        };
+        GenerateCollectiveIdentifierResponse: {
+            /**
+             * @description Wygenerowany identyfikator zbiorczy
+             *
+             *     Identyfikator zbiorczy ma format:
+             *     `9999999999-IZRRRRMM-FFFFFFFFFFFF-FF`, gdzie:
+             *     - `9999999999` – 10-cyfrowy NIP sprzedawcy,
+             *     - `IZ` – stały prefiks,
+             *     - `RRRRMM` – rok i miesiąc utworzenia,
+             *     - `FFFFFFFFFFFF` –  część techniczna składająca się z 12 znaków w zapisie szesnastkowym, tylko [0–9 A–F], wielkie litery,
+             *     - `FF` –  suma kontrolna CRC-8 - 2 znaki w zapisie szesnastkowym, tylko [0–9 A–F], wielkie litery.
+             *
+             *     Do obliczenia sumy kontrolnej stosowany jest algorytm CRC-8 z parametrami:
+             *     - Polinom: 0x07
+             *     - Wartość początkowa: 0x00
+             *     - Format wyniku: 2-znakowy zapis szesnastkowy(HEX, wielkie litery)
+             *
+             *     Przykład:
+             *     `1111111111-IZ202607-65ED02180000-E7`.
+             */
+            collectiveIdentifierNumber: string;
+        };
         GenerateTokenRequest: {
             /** @description Opis tokena. */
             description: string;
             /** @description Uprawnienia przypisane tokenowi. */
             permissions: components["schemas"]["TokenPermissionType"][];
         };
+        GenerateTokenRequestRev2: {
+            /** @description Opis tokena. */
+            description: string;
+            /** @description Uprawnienia przypisane tokenowi. */
+            permissions: components["schemas"]["TokenPermissionType"][];
+            /**
+             * Format: date-time
+             * @description Data rozpoczęcia okresu ważności tokena. Może przypadać najpóźniej na koniec 60. dnia od dnia zainicjowania generowania tokena. Jeśli nie zostanie podana, przyjmuje wartość odpowiadającą momentowi inicjacji.
+             */
+            validFrom?: string | null;
+            /**
+             * Format: date-time
+             * @description Data wygaśnięcia tokena. Może przypadać najpóźniej na koniec 365. dnia od dnia `validFrom`. Jeśli nie zostanie podana, token jest ważny do końca 90. dnia od dnia `validFrom`.
+             */
+            validTo?: string | null;
+        };
         GenerateTokenResponse: {
             /** @description Numer referencyjny tokena KSeF. */
             referenceNumber: components["schemas"]["ReferenceNumber"];
             /** @description Token KSeF. */
             token: string;
+        };
+        GenerateTokenResponseRev2: {
+            /** @description Numer referencyjny tokena KSeF. */
+            referenceNumber: components["schemas"]["ReferenceNumber"];
+            /** @description Token KSeF. */
+            token: string;
+        };
+        GoneProblemDetails: {
+            /** @description Ogólny opis problemu. */
+            detail: string;
+            /** @description URI identyfikujące konkretne wystąpienie błędu. */
+            instance: string;
+            /**
+             * Format: int32
+             * @description 410
+             */
+            status: number;
+            /**
+             * Format: date-time
+             * @description Data i czas wystąpienia błędu w UTC.
+             */
+            timestamp: string;
+            /** @description Gone */
+            title: string;
+            /** @description Identyfikator śledzenia błędu. */
+            traceId: string;
         };
         /** @description Dane dokumentu tożsamości osoby fizycznej. */
         IdDocument: {
@@ -8356,7 +11326,7 @@ export type components = {
         /** @enum {string} */
         IndirectPermissionsTargetIdentifierType: "Nip" | "AllPartners" | "InternalId";
         /** @enum {string} */
-        IndirectPermissionType: "InvoiceRead" | "InvoiceWrite";
+        IndirectPermissionType: "InvoiceRead" | "InvoiceWrite" | "CollectiveIdentifierManage";
         InitTokenAuthenticationRequest: {
             /** @description Polityka autoryzacji żądań przy każdym użyciu tokena dostępu. */
             authorizationPolicy?: components["schemas"]["AuthorizationPolicy"] | null;
@@ -8369,10 +11339,27 @@ export type components = {
              * @description Zaszyfrowany token wraz z timestampem z challenge'a, w postaci `token|timestamp`, zakodowany w formacie Base64.
              */
             encryptedToken: string;
+            /**
+             * Format: byte
+             * @description Identyfikator klucza publicznego użytego do szyfrowania tokena.
+             */
+            publicKeyId?: string | null;
         };
-        /** @description Identyfikator wewnętrzny, składający się z numeru NIP i 5 cyfr. */
-        InternalId: string;
+        /** @description Identyfikator wewnętrzny. */
+        InternalId: {
+            /**
+             * Format: date-time
+             * @description Data utworzenia identyfikatora w systemie.
+             */
+            dateCreated: string;
+            /** @description Wartość identyfikatora. */
+            id: string;
+            /** @description Nazwa. */
+            name: string;
+        };
         InvoiceExportRequest: {
+            /** @description Typ kompresji. Obsługiwane typy: Zip oraz TarGz. Domyślna kompresja to Zip. */
+            compressionType?: components["schemas"]["CompressionType"] | null;
             /** @description Informacje wymagane do zaszyfrowania wyniku zapytania. */
             encryption: WithRequired<components["schemas"]["EncryptionInfo"], "encryptedSymmetricKey" | "initializationVector">;
             /** @description Zestaw filtrów do wyszukiwania faktur. */
@@ -8390,7 +11377,7 @@ export type components = {
              */
             completedDate?: string | null;
             /** @description Dane paczki faktur przygotowanej do pobrania. */
-            package?: WithRequired<components["schemas"]["InvoicePackage"], "invoiceCount" | "size" | "parts" | "isTruncated"> | null;
+            package?: WithRequired<components["schemas"]["InvoicePackage"], "invoiceCount" | "size" | "parts" | "isTruncated" | "compressionType"> | null;
             /**
              * Format: date-time
              * @description Data wygaśnięcia paczki faktur przygotowanej do pobrania.
@@ -8430,13 +11417,11 @@ export type components = {
              *     Obsługiwane schematy:
              *     | SystemCode | SchemaVersion | Value | ValidFrom | ValidTo |
              *     | --- | --- | --- | --- | --- |
-             *     | [FA (2)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/FA/schemat_FA(2)_v1-0E.xsd) | 1-0E | FA |  |  |
-             *     | [FA (3)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/FA/schemat_FA(3)_v1-0E.xsd) | 1-0E | FA |  |  |
-             *     | [PEF (3)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/PEF/Schemat_PEF(3)_v2-1.xsd) | 2-1 | PEF |  |  |
-             *     | [PEF_KOR (3)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/PEF/Schemat_PEF_KOR(3)_v2-1.xsd) | 2-1 | PEF |  |  |
-             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/RR/schemat_RR(1)_v1-0E.xsd) | 1-0E | RR |  |  |
-             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/RR/schemat_RR(1)_v1-1E.xsd) | 1-1E | RR |  |  |
-             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/RR/schemat_FA_RR(1)_v1-1E.xsd) | 1-1E | FA_RR | 01.04.2026 |  |
+             *     | [FA (2)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/FA/schemat_FA(2)_v1-0E.xsd) | 1-0E | FA |  |  |
+             *     | [FA (3)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/FA/schemat_FA(3)_v1-0E.xsd) | 1-0E | FA |  |  |
+             *     | [PEF (3)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/PEF/Schemat_PEF(3)_v2-1.xsd) | 2-1 | PEF |  |  |
+             *     | [PEF_KOR (3)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/PEF/Schemat_PEF_KOR(3)_v2-1.xsd) | 2-1 | PEF |  |  |
+             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/RR/schemat_FA_RR(1)_v1-1E.xsd) | 1-1E | FA_RR | 01.04.2026 |  |
              */
             formCode: WithRequired<components["schemas"]["FormCode"], "systemCode" | "schemaVersion" | "value">;
             /**
@@ -8557,6 +11542,16 @@ export type components = {
             nip: components["schemas"]["Nip"];
         };
         InvoiceMetadataThirdSubject: {
+            /**
+             * @description Identyfikator podmiotu trzeciego.
+             *     | Type | Value |
+             *     | --- | --- |
+             *     | Nip | 10 cyfrowy numer NIP |
+             *     | InternalId | Identyfikator wewnętrzny, składający się z numeru NIP i 5 cyfr. |
+             *     | VatUe | Identyfikator VAT UE podmiotu unijnego. |
+             *     | Other | Inny identyfikator|
+             *     | None  | Brak identyfikatora podmiotu trzeciego |
+             */
             identifier: components["schemas"]["InvoiceMetadataThirdSubjectIdentifier"];
             /** @description Nazwa podmiotu trzeciego. */
             name?: string | null;
@@ -8580,6 +11575,16 @@ export type components = {
              */
             role: number;
         };
+        /**
+         * @description Identyfikator podmiotu trzeciego.
+         *     | Type | Value |
+         *     | --- | --- |
+         *     | Nip | 10 cyfrowy numer NIP |
+         *     | InternalId | Identyfikator wewnętrzny, składający się z numeru NIP i 5 cyfr |
+         *     | VatUe | Identyfikator VAT UE podmiotu unijnego |
+         *     | Other | Inny identyfikator |
+         *     | None  | Brak identyfikatora podmiotu trzeciego |
+         */
         InvoiceMetadataThirdSubjectIdentifier: {
             /**
              * @description Typ identyfikatora podmiotu trzeciego.
@@ -8596,6 +11601,7 @@ export type components = {
             value?: string | null;
         };
         InvoicePackage: {
+            compressionType: components["schemas"]["CompressionType"];
             /**
              * Format: int64
              * @description Łączna liczba faktur w paczce.
@@ -8760,14 +11766,13 @@ export type components = {
             currencyCodes?: components["schemas"]["CurrencyCode"][] | null;
             /**
              * @description Typ i zakres dat, według którego filtrowane są faktury.
-             *     Maksymalny dozwolony okres wynosi 3 miesiące w strefie UTC lub w strefie Europe/Warsaw (WAW).
+             *     Maksymalny dozwolony okres wynosi 100 dni w strefie UTC
              *
              *     Format daty:
              *      * Daty muszą być przekazane w formacie ISO 8601, np. `yyyy-MM-ddTHH:mm:ss`.
              *      * Dopuszczalne są następujące warianty:
              *        - z sufiksem `Z` (czas UTC),
-             *        - z jawnym offsetem, np. `+01:00`, `+03:00`,
-             *        - bez offsetu (interpretowane jako czas lokalny strefy Europe/Warsaw).
+             *        - z jawnym offsetem, np. `+01:00`, `+03:00`
              */
             dateRange: WithRequired<components["schemas"]["InvoiceQueryDateRange"], "dateType" | "from">;
             /**
@@ -8776,7 +11781,6 @@ export type components = {
              *     | --- | --- |
              *     | FA | Faktura VAT |
              *     | PEF | Faktura PEF |
-             *     | RR ![Deprecated](https://img.shields.io/badge/Deprecated-orange) | Faktura RR |
              *     | FA_RR | Faktura RR |
              */
             formType?: components["schemas"]["InvoiceQueryFormType"] | null;
@@ -8827,11 +11831,10 @@ export type components = {
          *     | --- | --- |
          *     | FA | Faktura VAT |
          *     | PEF | Faktura PEF |
-         *     | RR ![Deprecated](https://img.shields.io/badge/Deprecated-orange) | Faktura RR |
          *     | FA_RR | Faktura RR |
          * @enum {string}
          */
-        InvoiceQueryFormType: "FA" | "PEF" | "RR" | "FA_RR";
+        InvoiceQueryFormType: "FA" | "PEF" | "FA_RR";
         /**
          * @description | Wartość | Opis |
          *     | --- | --- |
@@ -8888,7 +11891,7 @@ export type components = {
          * @enum {string}
          */
         KsefCertificateType: "Authentication" | "Offline";
-        /** @description Numer KSeF o długości 36 znaków jest akceptowany, by zachować kompatybilność wsteczna z KSeF 1.0. W KSeF 2.0 numery są generowane wyłącznie w formacie 35-znakowym. */
+        /** @description Numer KSeF o długości 36 znaków jest akceptowany, by zachować kompatybilność wsteczną z KSeF 1.0. W KSeF 2.0 numery są generowane wyłącznie w formacie 35-znakowym. */
         KsefNumber: string;
         /** @description 10 cyfrowy numer NIP. */
         Nip: string;
@@ -8922,8 +11925,8 @@ export type components = {
              *     Obsługiwane schematy:
              *     | SystemCode | SchemaVersion | Value | ValidFrom | ValidTo |
              *     | --- | --- | --- | --- | --- |
-             *     | [FA (3)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/FA/schemat_FA(3)_v1-0E.xsd) | 1-0E | FA |  |  |
-             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/RR/schemat_FA_RR(1)_v1-1E.xsd) | 1-1E | FA_RR | 01.04.2026 |  |
+             *     | [FA (3)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/FA/schemat_FA(3)_v1-0E.xsd) | 1-0E | FA |  |  |
+             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/RR/schemat_FA_RR(1)_v1-1E.xsd) | 1-1E | FA_RR | 01.04.2026 |  |
              */
             formCode: WithRequired<components["schemas"]["FormCode"], "systemCode" | "schemaVersion" | "value">;
             /**
@@ -8966,10 +11969,10 @@ export type components = {
              *     Obsługiwane schematy:
              *     | SystemCode | SchemaVersion | Value | ValidFrom | ValidTo |
              *     | --- | --- | --- | --- | --- |
-             *     | [FA (3)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/FA/schemat_FA(3)_v1-0E.xsd) | 1-0E | FA |  |  |
-             *     | [PEF (3)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/PEF/Schemat_PEF(3)_v2-1.xsd) | 2-1 | PEF |  |  |
-             *     | [PEF_KOR (3)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/PEF/Schemat_PEF_KOR(3)_v2-1.xsd) | 2-1 | PEF |  |  |
-             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-docs/blob/main/faktury/schemy/RR/schemat_FA_RR(1)_v1-1E.xsd) | 1-1E | FA_RR | 01.04.2026 |  |
+             *     | [FA (3)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/FA/schemat_FA(3)_v1-0E.xsd) | 1-0E | FA |  |  |
+             *     | [PEF (3)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/PEF/Schemat_PEF(3)_v2-1.xsd) | 2-1 | PEF |  |  |
+             *     | [PEF_KOR (3)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/PEF/Schemat_PEF_KOR(3)_v2-1.xsd) | 2-1 | PEF |  |  |
+             *     | [FA_RR (1)](https://github.com/CIRFMF/ksef-api/blob/main/faktury/schemy/RR/schemat_FA_RR(1)_v1-1E.xsd) | 1-1E | FA_RR | 01.04.2026 |  |
              */
             formCode: WithRequired<components["schemas"]["FormCode"], "systemCode" | "schemaVersion" | "value">;
         };
@@ -8982,6 +11985,8 @@ export type components = {
              */
             validUntil: string;
         };
+        /** @enum {string} */
+        OwnerPermissionScope: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations" | "CollectiveIdentifierManage";
         PartUploadRequest: {
             /** @description Nagłówki, których należy użyć przy wysyłce części pliku paczki. */
             headers: {
@@ -9205,7 +12210,7 @@ export type components = {
         /** @enum {string} */
         PersonalPermissionsContextIdentifierType: "Nip" | "InternalId";
         /** @enum {string} */
-        PersonalPermissionScope: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations" | "VatUeManage";
+        PersonalPermissionScope: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations" | "VatUeManage" | "CollectiveIdentifierManage";
         PersonalPermissionsQueryRequest: {
             /**
              * @description Identyfikator kontekstu podmiotu, który nadał uprawnienia do obsługi faktur.
@@ -9252,7 +12257,7 @@ export type components = {
         /** @enum {string} */
         PersonalPermissionsTargetIdentifierType: "Nip" | "AllPartners" | "InternalId";
         /** @enum {string} */
-        PersonalPermissionType: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations" | "VatUeManage";
+        PersonalPermissionType: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations" | "VatUeManage" | "CollectiveIdentifierManage";
         PersonByFingerprintWithIdentifierDetails: {
             /** @description Imię osoby fizycznej. */
             firstName: string;
@@ -9397,7 +12402,7 @@ export type components = {
         /** @enum {string} */
         PersonPermissionsContextIdentifierType: "Nip" | "InternalId";
         /** @enum {string} */
-        PersonPermissionScope: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations";
+        PersonPermissionScope: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations" | "CollectiveIdentifierManage";
         PersonPermissionsGrantRequest: {
             /** @description Opis uprawnienia */
             description: string;
@@ -9541,7 +12546,7 @@ export type components = {
          */
         PersonPermissionSubjectDetailsType: "PersonByIdentifier" | "PersonByFingerprintWithIdentifier" | "PersonByFingerprintWithoutIdentifier";
         /** @enum {string} */
-        PersonPermissionType: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations";
+        PersonPermissionType: "CredentialsManage" | "CredentialsRead" | "InvoiceWrite" | "InvoiceRead" | "Introspection" | "SubunitManage" | "EnforcementOperations" | "CollectiveIdentifierManage";
         /**
          * @description | Wartość | Opis |
          *     | --- | --- |
@@ -9567,6 +12572,16 @@ export type components = {
              * @description Certyfikat klucza publicznego w formacie DER, zakodowany w formacie Base64.
              */
             certificate: string;
+            /**
+             * Format: byte
+             * @description Identyfikator certyfikatu.
+             */
+            certificateId: string;
+            /**
+             * Format: byte
+             * @description Identyfikator klucza, używany jako selektor w wywołaniach, w których klient wskazuje, jakiego klucza publicznego użył do szyfrowania.
+             */
+            publicKeyId: string;
             /**
              * @description Operacje do których może być używany certyfikat.
              *     | Wartość | Opis |
@@ -9653,6 +12668,18 @@ export type components = {
             /** @description Lista odczytanych uprawnień. */
             permissions: components["schemas"]["EuEntityPermission"][];
         };
+        QueryInternalIdsRequest: {
+            /** @description Identyfikator wewnętrzny. */
+            id?: string | null;
+            /** @description Nazwa jednostki. */
+            name?: string | null;
+        };
+        QueryInternalIdsResponse: {
+            /** @description Token służący do pobrania kolejnej strony wyników. Jeśli jest pusty, to nie ma kolejnych stron. */
+            continuationToken: string;
+            /** @description Lista identyfikatorów wewnętrznych. */
+            internalIds: components["schemas"]["InternalId"][];
+        };
         QueryInvoicesMetadataResponse: {
             /** @description Określa, czy istnieją kolejne wyniki zapytania. */
             hasMore: boolean;
@@ -9685,6 +12712,8 @@ export type components = {
         QueryPersonalPermissionsResponse: {
             /** @description Flaga informująca o dostępności kolejnej strony wyników. */
             hasMore: boolean;
+            /** @description Lista uprawnień właścicielskich. */
+            ownerPermissions?: components["schemas"]["OwnerPermissionScope"][] | null;
             /** @description Lista odczytanych uprawnień. */
             permissions: components["schemas"]["PersonalPermission"][];
         };
@@ -9746,6 +12775,51 @@ export type components = {
             status: components["schemas"]["AuthenticationTokenStatus"];
             /** @description Dodatkowe informacje na temat statusu, zwracane w przypadku błędów. */
             statusDetails?: string[] | null;
+        };
+        QueryTokensResponseItemRev2: {
+            /** @description Identyfikator osoby która wygenerowała token. */
+            authorIdentifier: WithRequired<components["schemas"]["TokenAuthorIdentifierTypeCodeRev2Identifier"], "type" | "value">;
+            /** @description Identyfikator kontekstu, w którym został wygenerowany token i do którego daje dostęp. */
+            contextIdentifier: WithRequired<components["schemas"]["TokenContextIdentifierTypeCodeRev2Identifier"], "type" | "value">;
+            /**
+             * Format: date-time
+             * @description Data i czas utworzenia tokena.
+             */
+            dateCreated: string;
+            /** @description Opis tokena. */
+            description: string;
+            /**
+             * @description Informacje o przyczynie niepowodzenia aktywacji tokenu.
+             *     Pole jest uzupełniane wyłącznie dla statusu `Failed`.
+             */
+            failure?: components["schemas"]["TokenFailureRev2"] | null;
+            /**
+             * Format: date-time
+             * @description Data ostatniego użycia tokena.
+             */
+            lastUseDate?: string | null;
+            /** @description Numer referencyjny tokena KSeF. */
+            referenceNumber: components["schemas"]["ReferenceNumber"];
+            /** @description Uprawnienia przypisane tokenowi. */
+            requestedPermissions: components["schemas"]["TokenPermissionRev2"][];
+            /** @description Status tokena. */
+            status: components["schemas"]["TokenStatusRev2"];
+            /**
+             * Format: date-time
+             * @description Data rozpoczęcia okresu ważności tokena.
+             */
+            validFrom: string;
+            /**
+             * Format: date-time
+             * @description Data wygaśnięcia tokena.
+             */
+            validTo: string;
+        };
+        QueryTokensResponseRev2: {
+            /** @description Token służący do pobrania kolejnej strony wyników. Jeśli jest pusty, to nie ma kolejnych stron. */
+            continuationToken?: string | null;
+            /** @description Lista tokenów uwierzytelniających. */
+            tokens: components["schemas"]["QueryTokensResponseItemRev2"][];
         };
         /** @enum {string} */
         QueryType: "Granted" | "Received";
@@ -10240,6 +13314,15 @@ export type components = {
         /** @enum {string} */
         SubunitPermissionsSubunitIdentifierType: "InternalId" | "Nip";
         /**
+         * @description Ostrzeżenie techniczne dla systemu integratora. Ostrzeżenie nie wpływa na bieżący wynik operacji. Wartość nagłówka jest normalizowana z użyciem ASCII folding.
+         *
+         *     Format:
+         *     `[code]: message | [code]: message`
+         *
+         *     Regex pojedynczego ostrzeżenia: `\[(?<code>[^\]]+)\]: (?<message>[^|]+)`
+         */
+        SystemWarning: string;
+        /**
          * @description | Wartość | Opis |
          *     | --- | --- |
          *     | Nip | 10 cyfrowy numer NIP |
@@ -10259,6 +13342,47 @@ export type components = {
          * @enum {string}
          */
         TokenAuthorIdentifierType: "Nip" | "Pesel" | "Fingerprint";
+        /**
+         * @description | Code | DisplayName | Opis |
+         *     | --- | --- | --- |
+         *     | Nip | NIP | Numer identyfikacji podatkowej (NIP). |
+         *     | Pesel | PESEL | Numer PESEL. |
+         *     | Fingerprint | Odcisk palca certyfikatu | Odcisk palca certyfikatu. |
+         *     | FutureValue |  | Typ identyfikatora autora nieznany w bieżącej rewizji operacji.            Rzeczywisty kod jest dostępny w polu `rawCode`. |
+         * @enum {string}
+         */
+        TokenAuthorIdentifierTypeCodeRev2: "Nip" | "Pesel" | "Fingerprint" | "FutureValue";
+        TokenAuthorIdentifierTypeCodeRev2Identifier: {
+            /** @description Informacje o typie identyfikatora. */
+            type: WithRequired<components["schemas"]["TokenAuthorIdentifierTypeCodeRev2IdentifierType"], "code" | "rawCode" | "displayName">;
+            /** @description Wartość identyfikatora. */
+            value: string;
+        };
+        TokenAuthorIdentifierTypeCodeRev2IdentifierType: {
+            /**
+             * @description Kod typu identyfikatora.
+             *     | Code | DisplayName | Opis |
+             *     | --- | --- | --- |
+             *     | Nip | NIP | Numer identyfikacji podatkowej (NIP). |
+             *     | Pesel | PESEL | Numer PESEL. |
+             *     | Fingerprint | Odcisk palca certyfikatu | Odcisk palca certyfikatu. |
+             *     | FutureValue |  | Typ identyfikatora autora nieznany w bieżącej rewizji operacji.            Rzeczywisty kod jest dostępny w polu `rawCode`. |
+             */
+            code: components["schemas"]["TokenAuthorIdentifierTypeCodeRev2"];
+            /** @description Nazwa typu identyfikatora przeznaczona do prezentacji użytkownikowi. */
+            displayName: string;
+            /** @description Rzeczywisty, stabilny kod typu identyfikatora. */
+            rawCode: string;
+        };
+        /**
+         * @description | Wartość | Opis |
+         *     | --- | --- |
+         *     | Nip | NIP. |
+         *     | Pesel | PESEL. |
+         *     | Fingerprint | Odcisk palca certyfikatu. |
+         * @enum {string}
+         */
+        TokenAuthorIdentifierTypeFilterRev2: "Nip" | "Pesel" | "Fingerprint";
         TokenAuthorIdentifierTypeIdentifier: {
             /**
              * @description Typ identyfikatora.
@@ -10282,6 +13406,40 @@ export type components = {
          * @enum {string}
          */
         TokenContextIdentifierType: "Nip" | "InternalId" | "NipVatUe" | "PeppolId";
+        /**
+         * @description | Code | DisplayName | Opis |
+         *     | --- | --- | --- |
+         *     | Nip | NIP | Numer identyfikacji podatkowej (NIP). |
+         *     | InternalId | Identyfikator wewnętrzny | Identyfikator wewnętrzny. |
+         *     | NipVatUe | NIP VAT-UE | Dwuczłonowy identyfikator składający się z numeru NIP            i numeru VAT-UE: `{nip}-{vat_ue}`. |
+         *     | PeppolId | Identyfikator dostawcy usług Peppol | Identyfikator dostawcy usług Peppol. |
+         *     | FutureValue |  | Typ identyfikatora kontekstu nieznany w bieżącej rewizji operacji.            Rzeczywisty kod jest dostępny w polu `rawCode`. |
+         * @enum {string}
+         */
+        TokenContextIdentifierTypeCodeRev2: "Nip" | "InternalId" | "NipVatUe" | "PeppolId" | "FutureValue";
+        TokenContextIdentifierTypeCodeRev2Identifier: {
+            /** @description Informacje o typie identyfikatora. */
+            type: WithRequired<components["schemas"]["TokenContextIdentifierTypeCodeRev2IdentifierType"], "code" | "rawCode" | "displayName">;
+            /** @description Wartość identyfikatora. */
+            value: string;
+        };
+        TokenContextIdentifierTypeCodeRev2IdentifierType: {
+            /**
+             * @description Kod typu identyfikatora.
+             *     | Code | DisplayName | Opis |
+             *     | --- | --- | --- |
+             *     | Nip | NIP | Numer identyfikacji podatkowej (NIP). |
+             *     | InternalId | Identyfikator wewnętrzny | Identyfikator wewnętrzny. |
+             *     | NipVatUe | NIP VAT-UE | Dwuczłonowy identyfikator składający się z numeru NIP            i numeru VAT-UE: `{nip}-{vat_ue}`. |
+             *     | PeppolId | Identyfikator dostawcy usług Peppol | Identyfikator dostawcy usług Peppol. |
+             *     | FutureValue |  | Typ identyfikatora kontekstu nieznany w bieżącej rewizji operacji.            Rzeczywisty kod jest dostępny w polu `rawCode`. |
+             */
+            code: components["schemas"]["TokenContextIdentifierTypeCodeRev2"];
+            /** @description Nazwa typu identyfikatora przeznaczona do prezentacji użytkownikowi. */
+            displayName: string;
+            /** @description Rzeczywisty, stabilny kod typu identyfikatora. */
+            rawCode: string;
+        };
         TokenContextIdentifierTypeIdentifier: {
             /**
              * @description Typ identyfikatora.
@@ -10296,6 +13454,22 @@ export type components = {
             /** @description Wartość identyfikatora. */
             value: string;
         };
+        TokenFailureRev2: {
+            /**
+             * @description Kod niepowodzenia.
+             *
+             *     | Code | Description |
+             *     | --- | --- |
+             *     | token.permission-grant-failed | Nie udało się nadać uprawnień tokenowi |
+             *     | token.context-limit-exceeded | Przekroczono limit tokenów w kontekście |
+             *     | token.unknown-error | Wystąpił nieznany błąd|
+             */
+            code: string;
+            /** @description Opis niepowodzenia przeznaczony do prezentacji użytkownikowi. */
+            description: string;
+            /** @description Dodatkowe szczegóły błędu. */
+            details?: string[] | null;
+        };
         TokenInfo: {
             /** @description Token w formacie JWT. */
             token: string;
@@ -10305,8 +13479,67 @@ export type components = {
              */
             validUntil: string;
         };
+        /** @description Informacje o limicie tokenów KSeF w bieżącym kontekście. */
+        TokenLimitsResponse: {
+            /**
+             * Format: int32
+             * @description Maksymalna liczba tokenów w kontekście.
+             */
+            limit: number;
+            /**
+             * Format: int32
+             * @description Liczba tokenów, które można jeszcze wygenerować w kontekście.
+             */
+            remaining: number;
+        };
         /** @enum {string} */
-        TokenPermissionType: "InvoiceRead" | "InvoiceWrite" | "CredentialsRead" | "CredentialsManage" | "SubunitManage" | "EnforcementOperations" | "Introspection";
+        TokenPermissionCodeRev2: "InvoiceRead" | "InvoiceWrite" | "CredentialsRead" | "CredentialsManage" | "SubunitManage" | "EnforcementOperations" | "Introspection" | "CollectiveIdentifierManage" | "FutureValue";
+        TokenPermissionRev2: {
+            /**
+             * @description Uprawnienie tokenu.
+             *
+             *     | Code | DisplayName |
+             *     | --- | --- |
+             *     | InvoiceRead | Przeglądanie faktur |
+             *     | InvoiceWrite | Wystawianie faktur |
+             *     | CredentialsRead | Przeglądanie uprawnień |
+             *     | CredentialsManage | Zarządzanie uprawnieniami |
+             *     | SubunitManage | Zarządzanie jednostkami podrzędnymi |
+             *     | EnforcementOperations | Wykonywanie operacji egzekucyjnych |
+             *     | Introspection | Przeglądanie historii sesji i generowanie UPO |
+             *     | CollectiveIdentifierManage | Zarządzanie identyfikatorami zbiorczymi |
+             *     | FutureValue | Uprawnienie nieznane w bieżącej rewizji operacji. Rzeczywisty kod uprawnienia jest dostępny w polu `rawCode`. |
+             */
+            code: components["schemas"]["TokenPermissionCodeRev2"];
+            /** @description Nazwa uprawnienia przeznaczona do prezentacji użytkownikowi. */
+            displayName: string;
+            /** @description Rzeczywisty, stabilny kod uprawnienia. */
+            rawCode: string;
+        };
+        /** @enum {string} */
+        TokenPermissionType: "InvoiceRead" | "InvoiceWrite" | "CredentialsRead" | "CredentialsManage" | "SubunitManage" | "EnforcementOperations" | "Introspection" | "CollectiveIdentifierManage";
+        TokensEffectiveContextLimits: {
+            /**
+             * Format: int32
+             * @description Maksymalna liczba tokenów KSeF w kontekście, wliczanych do limitu.
+             */
+            maxTokens: number;
+        };
+        /**
+         * @description | Wartość | Opis |
+         *     | --- | --- |
+         *     | Pending | Token został utworzony ale jest jeszcze w trakcie aktywacji i nadawania uprawnień. Nie może być jeszcze wykorzystywany do uwierzytelniania. |
+         *     | Active | Token jest aktywny i może być wykorzystywany do uwierzytelniania. |
+         *     | Revoking | Token jest w trakcie unieważniania. Nie może już być wykorzystywany do uwierzytelniania. |
+         *     | Revoked | Token został unieważniony i nie może być wykorzystywany do uwierzytelniania. |
+         *     | Failed | Nie udało się aktywować tokena. Należy wygenerować nowy token, obecny nie może być wykorzystywany do uwierzytelniania. |
+         *     | NotYetActive | Token został wygenerowany poprawnie natomiast, termin jego ważności jeszcze się nie rozpoczął. |
+         *     | AwaitingApproval | Token został wygenerowany za pomocą tokena KSeF i oczekuje na zatwierdzenie. Do czasu zatwierdzenia nie może być używany do uwierzytelniania. |
+         *     | ApprovalExpired | Upłynął czas na zatwierdzenie (24 godziny od nadania statusu `AwaitingApproval`). Token nie może już zostać zatwierdzony ani być wykorzystywany do uwierzytelniania. Należy ponownie zainicjować generowanie nowego tokena. |
+         *     | Expired | Termin ważności tokena upłynął. |
+         * @enum {string}
+         */
+        TokenStatusFilterRev2: "Pending" | "Active" | "Revoking" | "Revoked" | "Failed" | "NotYetActive" | "AwaitingApproval" | "ApprovalExpired" | "Expired";
         TokenStatusResponse: {
             /** @description Identyfikator osoby która wygenerowała token. */
             authorIdentifier: WithRequired<components["schemas"]["TokenAuthorIdentifierTypeIdentifier"], "type" | "value">;
@@ -10342,7 +13575,115 @@ export type components = {
             /** @description Dodatkowe informacje na temat statusu, zwracane w przypadku błędów. */
             statusDetails?: string[] | null;
         };
+        TokenStatusResponseRev2: {
+            /** @description Identyfikator osoby która wygenerowała token. */
+            authorIdentifier: WithRequired<components["schemas"]["TokenAuthorIdentifierTypeCodeRev2Identifier"], "type" | "value">;
+            /** @description Identyfikator kontekstu, w którym został wygenerowany token i do którego daje dostęp. */
+            contextIdentifier: WithRequired<components["schemas"]["TokenContextIdentifierTypeCodeRev2Identifier"], "type" | "value">;
+            /**
+             * Format: date-time
+             * @description Data i czas utworzenia tokena.
+             */
+            dateCreated: string;
+            /** @description Opis tokena. */
+            description: string;
+            /**
+             * @description Informacje o przyczynie niepowodzenia aktywacji tokenu.
+             *     Pole jest uzupełniane wyłącznie dla statusu `Failed`.
+             */
+            failure?: components["schemas"]["TokenFailureRev2"] | null;
+            /**
+             * Format: date-time
+             * @description Data ostatniego użycia tokena.
+             */
+            lastUseDate?: string | null;
+            /** @description Numer referencyjny tokena KSeF. */
+            referenceNumber: components["schemas"]["ReferenceNumber"];
+            /** @description Uprawnienia przypisane tokenowi. */
+            requestedPermissions: components["schemas"]["TokenPermissionRev2"][];
+            /** @description Status tokena. */
+            status: components["schemas"]["TokenStatusRev2"];
+            /**
+             * Format: date-time
+             * @description Data rozpoczęcia okresu ważności tokena.
+             */
+            validFrom: string;
+            /**
+             * Format: date-time
+             * @description Data wygaśnięcia tokena.
+             */
+            validTo: string;
+        };
+        TokenStatusRev2: {
+            /**
+             * @description Kod wartości słownikowej.
+             *     | Code | DisplayName | Opis |
+             *     | --- | --- | --- |
+             *     | Pending | Token w trakcie aktywacji | Token został utworzony, ale trwa jego aktywacja i nadawanie uprawnień.            Nie może być jeszcze wykorzystywany do uwierzytelniania. |
+             *     | Active | Token aktywny | Token jest aktywny i może być wykorzystywany do uwierzytelniania. |
+             *     | Revoking | Token w trakcie unieważniania | Token jest w trakcie unieważniania.            Nie może już być wykorzystywany do uwierzytelniania. |
+             *     | Revoked | Token unieważniony | Token został unieważniony i nie może być wykorzystywany do uwierzytelniania. |
+             *     | Failed | Aktywacja tokenu zakończona niepowodzeniem | Nie udało się aktywować tokenu. Należy wygenerować nowy token.            Obecny token nie może być wykorzystywany do uwierzytelniania. |
+             *     | NotYetActive | Token jeszcze nieaktywny | Token został wygenerowany poprawnie, ale okres jego ważności            jeszcze się nie rozpoczął. |
+             *     | AwaitingApproval | Token oczekuje na zatwierdzenie | Token został wygenerowany za pomocą tokena KSeF i oczekuje na zatwierdzenie. Do czasu zatwierdzenia nie może być używany do uwierzytelniania. |
+             *     | ApprovalExpired | Upłynął termin zatwierdzenia tokena | Upłynął czas na zatwierdzenie (24 godziny od nadania statusu `AwaitingApproval`). Token nie może już zostać zatwierdzony ani być wykorzystywany do uwierzytelniania. Należy ponownie zainicjować generowanie nowego tokena. |
+             *     | Expired | Token wygasł | Termin ważności tokenu upłynął. |
+             *     | FutureValue |  | Status tokenu nieznany w momencie wydania bieżącej wersji modelu.            Rzeczywisty kod statusu jest dostępny w polu `rawCode`,            a jego nazwa w polu `displayName`. |
+             */
+            code: components["schemas"]["TokenStatusRev2Code"];
+            /** @description Nazwa przeznaczona do prezentacji użytkownikowi. */
+            displayName: string;
+            /** @description Oryginalny kod wartości słownikowej. */
+            rawCode: string;
+        };
         /**
+         * @description | Code | DisplayName | Opis |
+         *     | --- | --- | --- |
+         *     | Pending | Token w trakcie aktywacji | Token został utworzony, ale trwa jego aktywacja i nadawanie uprawnień.            Nie może być jeszcze wykorzystywany do uwierzytelniania. |
+         *     | Active | Token aktywny | Token jest aktywny i może być wykorzystywany do uwierzytelniania. |
+         *     | Revoking | Token w trakcie unieważniania | Token jest w trakcie unieważniania.            Nie może już być wykorzystywany do uwierzytelniania. |
+         *     | Revoked | Token unieważniony | Token został unieważniony i nie może być wykorzystywany do uwierzytelniania. |
+         *     | Failed | Aktywacja tokenu zakończona niepowodzeniem | Nie udało się aktywować tokenu. Należy wygenerować nowy token.            Obecny token nie może być wykorzystywany do uwierzytelniania. |
+         *     | NotYetActive | Token jeszcze nieaktywny | Token został wygenerowany poprawnie, ale okres jego ważności            jeszcze się nie rozpoczął. |
+         *     | AwaitingApproval | Token oczekuje na zatwierdzenie | Token został wygenerowany za pomocą tokena KSeF i oczekuje na zatwierdzenie. Do czasu zatwierdzenia nie może być używany do uwierzytelniania. |
+         *     | ApprovalExpired | Upłynął termin zatwierdzenia tokena | Upłynął czas na zatwierdzenie (24 godziny od nadania statusu `AwaitingApproval`). Token nie może już zostać zatwierdzony ani być wykorzystywany do uwierzytelniania. Należy ponownie zainicjować generowanie nowego tokena. |
+         *     | Expired | Token wygasł | Termin ważności tokenu upłynął. |
+         *     | FutureValue |  | Status tokenu nieznany w momencie wydania bieżącej wersji modelu.            Rzeczywisty kod statusu jest dostępny w polu `rawCode`,            a jego nazwa w polu `displayName`. |
+         * @enum {string}
+         */
+        TokenStatusRev2Code: "Pending" | "Active" | "Revoking" | "Revoked" | "Failed" | "NotYetActive" | "AwaitingApproval" | "ApprovalExpired" | "Expired" | "FutureValue";
+        /**
+         * @example {
+         *       "title": "Too Many Requests",
+         *       "status": 429,
+         *       "instance": "{{uri_path}}",
+         *       "detail": "Przekroczono limit 20 żądań na minutę. Spróbuj ponownie po 30 sekundach.",
+         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00",
+         *       "traceId": "673843e023c432286660bc0501a3af44"
+         *     }
+         */
+        TooManyRequestsProblemDetails: {
+            /** @description Informacja o przyczynie przekroczenia limitu żądań oraz wskazówki dotyczące ponowienia żądania. */
+            detail: string;
+            /** @description URI identyfikujące konkretne wystąpienie błędu. */
+            instance: string;
+            /**
+             * Format: int32
+             * @description 429
+             */
+            status: number;
+            /**
+             * Format: date-time
+             * @description Data i czas wystąpienia błędu w UTC.
+             */
+            timestamp: string;
+            /** @description Too Many Requests */
+            title: string;
+            /** @description Identyfikator śledzenia błędu. */
+            traceId: string;
+        };
+        /**
+         * @deprecated
          * @example {
          *       "status": {
          *         "code": 429,
@@ -10368,7 +13709,10 @@ export type components = {
          * @example {
          *       "title": "Unauthorized",
          *       "status": 401,
-         *       "detail": "Wymagane jest uwierzytelnienie."
+         *       "detail": "Wymagane jest uwierzytelnienie.",
+         *       "instance": "{{uri_path}}",
+         *       "traceId": "673843e023c432286660bc0501a3af44",
+         *       "timestamp": "2025-07-11T12:23:56.0154302+00:00"
          *     }
          */
         UnauthorizedProblemDetails: {
@@ -10381,10 +13725,19 @@ export type components = {
              * @description 401
              */
             status: number;
+            /**
+             * Format: date-time
+             * @description Data i czas wystąpienia błędu w UTC.
+             */
+            timestamp: string;
             /** @description Unauthorized */
             title: string;
             /** @description Identyfikator śledzenia błędu. */
             traceId?: string | null;
+        };
+        UpdateInternalIdRequest: {
+            /** @description Nazwa. */
+            name: string;
         };
         UpoPageResponse: {
             /**

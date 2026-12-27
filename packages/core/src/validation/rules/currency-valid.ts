@@ -4,12 +4,15 @@ import type { Invoice } from '@ksefnik/shared'
 export const currencyValidRule: ValidationRule = {
   name: 'currency-valid',
   validate(invoice: Invoice): ValidationResult[] {
-    return [{
-      valid: invoice.currency === 'PLN',
-      rule: 'currency-valid',
-      field: 'currency',
-      message: invoice.currency !== 'PLN' ? `Unsupported currency: ${invoice.currency}` : undefined,
-      value: invoice.currency,
-    }]
+    const valid = /^[A-Z]{3}$/.test(invoice.currency)
+    return [
+      {
+        valid,
+        rule: 'currency-valid',
+        field: 'currency',
+        message: valid ? undefined : `Currency must be an ISO 4217 code: ${invoice.currency}`,
+        value: invoice.currency,
+      },
+    ]
   },
 }

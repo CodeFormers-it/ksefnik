@@ -1,144 +1,102 @@
-# @ksefnik/shared — typy TypeScript i schematy Zod dla KSeF SDK
+# @ksefnik/shared
 
-**Wspólny kontrakt typów TypeScript i schematów Zod dla ekosystemu [Ksefnik](https://ksefnik.pl/)** — otwartego **KSeF SDK dla Node.js / TypeScript**, implementującego **Krajowy System e-Faktur (KSeF 2.0)**. Pakiet dostarcza modele domenowe (Invoice, BankTransaction, Match) i kontrakty adapterów używane przez `@ksefnik/core`, `@ksefnik/http`, `@ksefnik/mcp` i pluginy trzecie — wszystko, czego potrzebujesz, żeby zbudować własną integrację z polską e-fakturą albo własny adapter do KSeF 2.0 HTTP API.
+Wspólne typy, schematy Zod i błędy pakietów [Ksefnika](https://ksefnik.pl/). Nie ma tu logiki
+uzgadniania ani połączeń z siecią. Przyda się, gdy piszesz własny parser wyciągu, własny zapis
+danych albo własne połączenie z KSeF. W zwykłym użyciu wystarczy [`@ksefnik/core`](../core).
 
-Ten pakiet to fundament całego monorepo. Nie zawiera logiki biznesowej, nie wykonuje żadnych wywołań sieciowych. Definiuje wyłącznie **modele domenowe**, **interfejsy adapterów** i **błędy** — tak, żeby wszystkie pozostałe pakiety (`@ksefnik/core`, `@ksefnik/http`, `@ksefnik/mcp`, `@ksefnik/cli`, `@ksefnik/simulator`) i pluginy zewnętrzne mówiły tym samym językiem.
-
-> Jeżeli piszesz własną integrację z KSeF, własny parser banku albo własny plugin reconcyliacyjny — zacznij właśnie tutaj. Importujesz typy, dziedziczysz kontrakt i dostajesz gotowe miejsce w pipeline. [Referencja API →](https://docs.ksefnik.pl/referencja/create-ksefnik/)
+Dokumentacja: [docs.ksefnik.pl](https://docs.ksefnik.pl/)
 
 ## Instalacja
 
 ```bash
-pnpm add @ksefnik/shared zod
-# lub
-npm install @ksefnik/shared zod
+npm install @ksefnik/shared
 ```
 
-`zod` jest peer-wymaganiem — pakiet nie narzuca wersji, bo `@ksefnik/shared` re-eksportuje schematy, które mają być używane również w kodzie konsumenta.
+Wymagany Node.js 22.12 lub nowszy. Pakiet działa tylko jako moduł ESM.
 
-## Co jest w środku
-
-### Schematy Zod (`schemas/`)
-
-Wszystkie modele domenowe są zdefiniowane jako schematy Zod, z których wyprowadzane są też typy TypeScript. Dzięki temu te same definicje walidują dane w runtime **i** typują kod.
-
-| Schemat | Opis |
-|---|---|
-| `InvoiceSchema` | Faktura KSeF — numer, data wystawienia, sprzedawca (NIP), nabywca (NIP), pozycje, kwoty netto/VAT/brutto, referencja KSeF, waluta |
-| `BankTransactionSchema` | Pojedyncza operacja z wyciągu bankowego — data, kwota, nadawca, tytuł, NIP wyciągnięty z opisu |
-| `MatchSchema` | Dopasowanie faktury do transakcji — `invoiceId`, `transactionId`, `score`, `strategy` (który pass to wykrył), `confidence` |
-| `ReconciliationReportSchema` | Wynik pełnego runa reconcyliacji — zmatchowane, niezmatchowane faktury, niezmatchowane przelewy, statystyki |
-
-**Kwoty są zawsze w groszach (integer).** Nigdy `number` jako float. `1 PLN = 100`. Unika problemów z arytmetyką zmiennoprzecinkową, które w księgowości potrafią się skończyć kontrolą z US.
+## Przykład: sprawdzenie numerów
 
 ```ts
-import { InvoiceSchema, type Invoice } from '@ksefnik/shared'
+import { isValidKsefNumber, isValidNIP, isValidNrb } from '@ksefnik/shared'
 
-const raw = await readFileAsJson('./invoice.json')
-const invoice: Invoice = InvoiceSchema.parse(raw) // rzuci ZodError jeśli dane są niepoprawne
-
-console.log(invoice.totalAmount) // liczba w groszach, np. 123456 = 1234,56 PLN
+isValidNIP('5213456784') // true
+isValidNrb('61 1090 1014 0000 0712 1981 2874') // true
+isValidKsefNumber('1234563218-20270105-0A1B2C3D4E5F-50') // true, razem z sumą kontrolną
 ```
 
-### Kontrakty adapterów (`types/`)
-
-Interfejsy, które pozwalają podmieniać komponenty bez ruszania logiki biznesowej.
-
-#### `KsefAdapter`
-
-Wymagany kontrakt każdej integracji z KSeF. Implementują go:
-- `@ksefnik/http` — produkcyjny klient HTTP do `api.ksef.mf.gov.pl`
-- `@ksefnik/simulator` — offline mock do testów CI
-- **Twój własny adapter** — np. z proxy, z custom cache, z firmowym middleware
+## Przykład: sprawdzenie faktury
 
 ```ts
-import type {
-  KsefAdapter,
-  FetchInvoicesOpts,
-  SendInvoiceInput,
-  SendInvoiceResult,
-  UpoResult,
-  Invoice,
-} from '@ksefnik/shared'
+import { InvoiceSchema, invoiceIdFromKsefNumber } from '@ksefnik/shared'
+import type { Invoice } from '@ksefnik/shared'
 
-export class MyCustomKsefAdapter implements KsefAdapter {
-  async fetchInvoices(opts: FetchInvoicesOpts): Promise<Invoice[]> { /* ... */ }
-  async sendInvoice(input: SendInvoiceInput): Promise<SendInvoiceResult> { /* ... */ }
-  async getUpo(ksefReference: string): Promise<UpoResult> { /* ... */ }
-  async initSession?(): Promise<void> { /* opcjonalne */ }
-  async closeSession?(): Promise<void> { /* opcjonalne */ }
-}
+const ksefReference = '1234563218-20270105-0A1B2C3D4E5F-50'
+
+const invoice: Invoice = InvoiceSchema.parse({
+  id: invoiceIdFromKsefNumber(ksefReference),
+  ksefReference,
+  invoiceNumber: 'ZD/1/01/2027',
+  sellerNIP: '1234563218',
+  buyerNIP: '5213456784',
+  grossAmount: 123000, // 1230,00 PLN
+  currency: 'PLN',
+  issueDate: '2027-01-05',
+  createdAt: new Date().toISOString(),
+})
 ```
 
-`FetchInvoicesOpts` ma m.in. `subjectType`: `'Subject1'` (sprzedaż — faktury gdzie firma jest wystawcą) lub `'Subject2'` (zakupy — faktury kosztowe, gdzie firma jest nabywcą). Domyślnie `Subject2`.
+Kwoty są liczbami całkowitymi w najmniejszej jednostce waluty: 1,00 PLN to `100`. Faktura
+korygująca może mieć kwotę ujemną. W operacji bankowej kwota ujemna oznacza wypływ.
 
-#### `BankStatementParser`
+## Schematy i typy danych
 
-Kontrakt parsera wyciągu bankowego. Każdy parser deklaruje, czy potrafi obsłużyć dany plik (`canParse`) i jak go zmieni w listę `BankTransaction`.
+| Eksport | Zawartość |
+| --- | --- |
+| `InvoiceSchema`, `Invoice` | Faktura: strony, kwoty, waluta, daty, rachunek, pozycje, XML |
+| `LineItemSchema`, `LineItem` | Pozycja faktury |
+| `BankTransactionSchema`, `BankTransaction` | Operacja bankowa z odczytanymi numerami KSeF |
+| `SplitPaymentSchema`, `SplitPayment` | Dane podzielonej płatności z tytułu przelewu |
+| `BankStatement` | Wyciąg: rachunek, okres, salda, operacje, ostrzeżenia |
+| `MatchSchema`, `Match` | Dopasowanie faktury do operacji, pewność od 0 do 100 i powody |
+| `ReconciliationReportSchema`, `ReconciliationReport` | Wynik uzgadniania |
 
-```ts
-export interface BankStatementParser {
-  name: string
-  canParse(content: string): boolean
-  parse(content: string): BankTransaction[]
-}
-```
+## Numery
 
-Gotowe implementacje w `@ksefnik/core`: MT940 (standard), mBank CSV, ING CSV, PKO BP CSV, Santander CSV. Jeżeli Twój bank eksportuje w innym formacie — zaimplementuj interfejs i zarejestruj parser w pipeline.
+| Eksport | Co robi |
+| --- | --- |
+| `isValidNIP`, `nipSchema` | Sprawdza NIP z sumą kontrolną |
+| `isValidNrb`, `normalizeNrb` | Sprawdza i ujednolica numer polskiego rachunku |
+| `isValidKsefNumber` | Sprawdza numer KSeF z sumą kontrolną |
+| `isValidCollectiveIdentifier` | Sprawdza identyfikator zbiorczy KSeF |
+| `invoiceIdFromKsefNumber`, `stableUuid` | Tworzą stały identyfikator, zawsze ten sam dla tych samych danych |
 
-#### `ReconciliationPass`
+## Interfejsy do własnych rozszerzeń
 
-Kontrakt pojedynczego przebiegu reconcyliacji. Każdy pass ma `order` (kolejność wywołania) i metodę `run`, która dostaje kontekst z jeszcze niezmatchowanymi fakturami i transakcjami i zwraca listę nowych dopasowań.
+| Interfejs | Do czego służy |
+| --- | --- |
+| `KsefAdapter` | Połączenie z KSeF. Gotowe: [`@ksefnik/http`](../http) i [`@ksefnik/simulator`](../simulator) |
+| `BankStatementParser` | Odczyt wyciągu: `canParse(content)` i `parse(content)` |
+| `Storage` | Zapis faktur, operacji, decyzji i przygotowanych płatności. Gotowe w core: `InMemoryStorage` i `SqliteStorage` |
+| `ReconciliationPass` | Jeden krok uzgadniania. Własne kroki powinny mieć `order` od 600 |
+| `KsefPlugin` | Wtyczka. Core korzysta dziś tylko z `reconciliationPasses()` |
 
-```ts
-export interface ReconciliationPass {
-  name: string
-  order: number // core: 50–500, pluginy: 600+
-  run(ctx: ReconciliationContext): Promise<Match[]>
-}
-```
+## Błędy
 
-Domyślne passy (`@ksefnik/core`): `ksef-ref` → `exact-nip-amount` → `invoice-ref` → `fuzzy-name` → `partial-payment` → `proximity`. Każdy kolejny działa tylko na tym, czego poprzedni nie dopasował.
+Wszystkie dziedziczą po `KsefnikError`, który ma pola `code` i `context`.
 
-#### `KsefPlugin`
+| Klasa | Kiedy |
+| --- | --- |
+| `KsefApiError` | Błąd odpowiedzi KSeF, w `statusCode` kod HTTP |
+| `KsefSessionError`, `KsefTimeoutError` | Sesja i przekroczony czas, zgłasza je symulator |
+| `BankParseError` | Nieczytelna data lub kwota w wyciągu |
+| `UnsupportedBankFormatError` | Nierozpoznany format pliku |
+| `ReconciliationError` | Krok uzgadniania zwrócił nieznaną fakturę lub operację |
+| `InvoiceValidationError` | Klasa dla własnych reguł sprawdzania faktur |
 
-Kontrakt pluginu rozszerzającego Ksefnik — dodaje własne passy reconcyliacyjne, hooki (`onReconciliationComplete`, `onInvoicesSynced`), narzędzia MCP, komendy CLI. Ładowany dynamicznie przez `try { await import(pkg) } catch {}` — jeśli pluginu nie ma, Ksefnik działa w wersji free bez rzucania wyjątku.
-
-#### `Storage`
-
-Interfejs warstwy persystencji (faktury, transakcje, matche). Domyślnie `@ksefnik/core` udostępnia `InMemoryStorage` i `SqliteStorage` — możesz podmienić na własną (Postgres, Prisma, cokolwiek).
-
-### Klasy błędów (`errors/`)
-
-```ts
-import { KsefError, KsefValidationError, KsefAuthError, KsefRateLimitError } from '@ksefnik/shared'
-```
-
-- `KsefError` — bazowa klasa, z której dziedziczą pozostałe
-- `KsefValidationError` — walidacja schematów, reguł biznesowych
-- `KsefAuthError` — 401/403 z KSeF, wygasły token, zła sygnatura challenge
-- `KsefRateLimitError` — 429, zawiera `retryAfter` w sekundach do użycia przez retry policy
-
-## Dlaczego osobny pakiet
-
-1. **Brak cyklicznych zależności.** `@ksefnik/core` zależy od `shared`. `@ksefnik/http` zależy od `shared` (i `core` tylko dla retry). `@ksefnik/simulator` zależy od `shared`. Bez wspólnego minimum jądro musiałoby wiedzieć o wszystkich implementacjach z góry.
-2. **Lekki kontrakt dla pluginów.** Plugin nie musi ściągać całego core ani KSeF klienta, żeby zadeklarować typ swojego passa.
-3. **Stabilny public API.** Wersja majorowa `@ksefnik/shared` = breaking change w kontraktach. Wszystko inne to detale implementacyjne.
-
-## Stabilność
-
-Projekt jest na etapie `0.x`. Do `1.0` kontrakty mogą się zmieniać między minorami. Po `1.0` obowiązuje semver — breaking change w eksportowanych typach = bump majora.
-
-## Powiązane pakiety
-
-| Pakiet | Opis |
-|---|---|
-| [`@ksefnik/core`](../core) | Silnik reconcyliacji, parsery bankowe, walidacja faktur |
-| [`@ksefnik/http`](../http) | Produkcyjny klient HTTP do KSeF 2.0 |
-| [`@ksefnik/simulator`](../simulator) | Offline mock KSeF do testów |
-| [`@ksefnik/mcp`](../mcp) | Model Context Protocol server (integracja z Claude) |
-| [`@ksefnik/cli`](../cli) | CLI oparte o Commander + @clack/prompts |
+Przed wersją 1.0 typy mogą się zmieniać między wydaniami. Zmiany opisuje
+[CHANGELOG](https://github.com/CodeFormers-it/ksefnik/blob/main/CHANGELOG.md).
 
 ## Licencja
 
-MIT. Część monorepo [ksefnik](../../README.md) rozwijanego przez [CodeFormers.it](https://codeformers.it/) — software house specjalizujący się w TypeScript, automatyzacji procesów biznesowych i integracjach z polskimi systemami państwowymi (KSeF, e-Doręczenia, ePUAP, KRS, CEIDG). Jeżeli potrzebujesz wdrożenia KSeF skrojonego pod konkretny system ERP — [napisz do nas](https://codeformers.it/).
+MIT. Część projektu [Ksefnik](https://github.com/CodeFormers-it/ksefnik), który prowadzi
+[CodeFormers.it](https://codeformers.it/).

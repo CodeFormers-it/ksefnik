@@ -19,6 +19,7 @@ export interface KsefPlugin {
   name: string
   version: string
   reconciliationPasses?(): ReconciliationPass[]
+  // The members below are reserved: ksefnik does not call them yet.
   onReconciliationComplete?(report: ReconciliationReport): Promise<void>
   onInvoicesSynced?(invoices: Invoice[]): Promise<void>
   mcpTools?(): McpToolDefinition[]

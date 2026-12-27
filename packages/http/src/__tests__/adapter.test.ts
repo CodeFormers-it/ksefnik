@@ -1,41 +1,54 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpAdapter } from '../adapter.js'
+import {
+  BASE_URL,
+  FakeKsef,
+  KSEF_TOKEN,
+  NIP,
+  json,
+  metadata,
+  settle,
+  useFakeClock,
+} from './helpers/fake-ksef.js'
 
-const VALID_PEM = `-----BEGIN PUBLIC KEY-----
-MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA
------END PUBLIC KEY-----`
+const certificate = { certificatePem: 'c', privateKeyPem: 'k' }
 
 describe('createHttpAdapter', () => {
-  it('throws when nip missing', () => {
-    expect(() =>
-      createHttpAdapter({ nip: '', token: 'x', environment: 'test', publicKeyPem: VALID_PEM }),
-    ).toThrow(/nip is required/)
+  it.each([
+    ['no NIP', { nip: '', token: KSEF_TOKEN }, /nip is required/],
+    ['no credentials', { nip: NIP }, /exactly one/],
+    ['two kinds of credentials', { nip: NIP, token: KSEF_TOKEN, certificate }, /exactly one/],
+  ])('refuses %s', (_, options, message) => {
+    expect(() => createHttpAdapter({ environment: 'test', ...options })).toThrow(message)
   })
+})
 
-  it('throws when token missing', () => {
-    expect(() =>
-      createHttpAdapter({ nip: '1', token: '', environment: 'test', publicKeyPem: VALID_PEM }),
-    ).toThrow(/token is required/)
+describe('adapter over HTTP', () => {
+  beforeEach(() => {
+    useFakeClock()
   })
+  afterEach(() => vi.useRealTimers())
 
-  it('allows publicKeyPem to be omitted (auto-fetch on initSession)', () => {
+  it('logs in again when KSeF has ended the session', async () => {
+    const ksef = new FakeKsef()
+    ksef.on('POST', '/invoices/query/metadata', () =>
+      json({ hasMore: false, isTruncated: false, invoices: [metadata(1)] }),
+    )
     const adapter = createHttpAdapter({
-      nip: '1',
-      token: 't',
+      nip: NIP,
+      token: KSEF_TOKEN,
       environment: 'test',
+      client: { baseUrl: BASE_URL, fetchImpl: ksef.fetch },
     })
-    expect(typeof adapter.fetchInvoices).toBe('function')
-  })
+    const range = { from: '2026-03-01', to: '2026-03-31' }
+    await settle(adapter.fetchInvoices(range))
 
-  it('returns a KsefAdapter with fetchInvoices + initSession', () => {
-    const adapter = createHttpAdapter({
-      nip: '7010002137',
-      token: 'ksef-token-xyz',
-      environment: 'test',
-      publicKeyPem: VALID_PEM,
-    })
-    expect(typeof adapter.fetchInvoices).toBe('function')
-    expect(typeof adapter.initSession).toBe('function')
-    expect(typeof adapter.closeSession).toBe('function')
+    await vi.advanceTimersByTimeAsync(20 * 60_000)
+    ksef.on('POST', '/auth/token/refresh', () =>
+      json({ errors: [{ code: 21301, description: 'Brak autoryzacji.' }] }, 400),
+    )
+    const [invoice] = await settle(adapter.fetchInvoices(range))
+    expect(invoice).toMatchObject({ issueDate: '2026-02-28', grossAmount: 12300, vatAmount: 2300 })
+    expect(ksef.to('POST', '/auth/ksef-token')).toHaveLength(2)
   })
 })

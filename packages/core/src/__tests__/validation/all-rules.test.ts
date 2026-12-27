@@ -147,6 +147,15 @@ describe('quantity-positive', () => {
   })
 })
 
+describe('corrections', () => {
+  it('may lower quantities', () => {
+    const lineItems = [{ lineNumber: 1, description: 'A', netAmount: -100, quantity: -1 }]
+    const correction = { ...validInvoice, invoiceType: 'Kor', grossAmount: -123, lineItems }
+    expect(quantityPositiveRule.validate(correction).every((r) => r.valid)).toBe(true)
+    expect(quantityPositiveRule.validate({ ...validInvoice, lineItems })[0]!.valid).toBe(false)
+  })
+})
+
 describe('description-length', () => {
   it('passes short description', () => {
     const inv = {
@@ -174,7 +183,7 @@ describe('ksef-reference-format', () => {
   })
 
   it('passes valid format', () => {
-    const inv = { ...validInvoice, ksefReference: '1234567890-20260301-ABC123DEF456' }
+    const inv = { ...validInvoice, ksefReference: '5265877635-20250826-0100001AF629-AF' }
     const [r] = ksefReferenceFormatRule.validate(inv)
     expect(r!.valid).toBe(true)
   })
