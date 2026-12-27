@@ -1,2 +1,6 @@
 export { createMcpServer } from './server.js'
-export * from './tools/index.js'
+export type { ToolContext } from './tools/context.js'
+export { sendAndStore } from './tools/send.js'
+export * from './approval/index.js'
+export * from './runtime/index.js'
+export { version } from './version.js'

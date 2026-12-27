@@ -1,7 +1,8 @@
-import type { BankTransaction } from '../schemas/index.js'
+import type { BankStatement } from '../schemas/index.js'
 
 export interface BankStatementParser {
   bank: string
-  canParse(content: string | Buffer): Promise<boolean>
-  parse(content: string | Buffer): Promise<BankTransaction[]>
+  /** `content` is already decoded to text; encoding is detected by the importer. */
+  canParse(content: string): boolean
+  parse(content: string): BankStatement[]
 }

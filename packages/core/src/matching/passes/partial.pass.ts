@@ -1,61 +1,49 @@
-import type { ReconciliationPass, MatchingContext, MatchResult } from '@ksefnik/shared'
+import type { MatchResult, ReconciliationPass } from '@ksefnik/shared'
+import { findExactGroup, groupBy, isWithin, timingOf } from '../assignment.js'
+import { scopeOf } from '../scope.js'
+import type { Evidence } from '../scope.js'
 
+/** Several transfers of one counterparty that add up to exactly one invoice. */
 export const partialPass: ReconciliationPass = {
   name: 'partial',
   order: 450,
 
-  async run(context: MatchingContext): Promise<MatchResult[]> {
+  async run(context): Promise<MatchResult[]> {
+    const scope = scopeOf(context)
     const results: MatchResult[] = []
-
-    // Group transactions by NIP
-    const txByNip = new Map<string, typeof context.transactions>()
-    for (const tx of context.transactions) {
-      const nip = tx.senderNIP ?? tx.recipientNIP
-      if (!nip) continue
-      const group = txByNip.get(nip) ?? []
-      group.push(tx)
-      txByNip.set(nip, group)
-    }
-
     for (const invoice of context.invoices) {
-      const txs = txByNip.get(invoice.sellerNIP)
-      if (!txs || txs.length < 2) continue
-
-      // Greedy: sort by amount descending, try to sum up to grossAmount
-      const sorted = [...txs].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
-      const selected: string[] = []
-      let remaining = invoice.grossAmount
-
-      for (const tx of sorted) {
-        const absAmount = Math.abs(tx.amount)
-        if (absAmount <= remaining) {
-          selected.push(tx.id)
-          remaining -= absAmount
-        }
-        if (remaining === 0) break
-      }
-
-      if (selected.length < 2) continue
-
-      const ratio = (invoice.grossAmount - remaining) / invoice.grossAmount
-      if (ratio < 0.95) continue
-
-      const isExact = remaining === 0
-      const confidence = isExact ? 70 : 50
-
+      if (invoice.paid) continue
+      const view = scope.view(invoice)
+      let evidence: Evidence | undefined
+      const payments = context.transactions.filter((tx) => {
+        if (Math.sign(tx.amount) !== Math.sign(view.expected)) return false
+        if (!scope.isPossible(view, tx)) return false
+        const known = scope.counterparty(view, tx)
+        if (!known || known === 'conflict') return false
+        if (known.kind !== 'nip' && known.kind !== 'account') return false
+        evidence ??= known
+        return isWithin(timingOf(view, tx), 60, 180) && !scope.namesAnotherInvoice(view, tx)
+      })
+      const group = findExactGroup(
+        payments.map((tx) => ({ item: tx, amount: tx.amount, date: tx.date })),
+        view.expected,
+      )
+      if (!group || !evidence) continue
+      const ids = group.map((tx) => tx.id)
       results.push({
         invoiceId: invoice.id,
-        transactionId: selected[0]!,
-        transactionIds: selected,
-        confidence,
-        reasons: [
-          `Partial match: ${selected.length} transactions from NIP ${invoice.sellerNIP}`,
-          `Sum covers ${Math.round(ratio * 100)}% of invoice amount`,
-          isExact ? 'Exact sum match' : 'Approximate sum match',
-        ],
+        transactionId: ids[0]!,
+        transactionIds: ids,
+        confidence: 70,
+        reasons: [evidence.reason, `${ids.length} transfers add up to the exact amount`],
       })
     }
-
-    return results
+    const claims = groupBy(
+      results.flatMap((result) => result.transactionIds!),
+      (id) => id,
+    )
+    return results.filter((result) =>
+      result.transactionIds!.every((id) => claims.get(id)!.length === 1),
+    )
   },
 }

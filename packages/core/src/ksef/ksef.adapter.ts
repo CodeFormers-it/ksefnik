@@ -1,3 +1,4 @@
+import { KsefApiError, invoiceIdFromKsefNumber } from '@ksefnik/shared'
 import type {
   KsefAdapter,
   FetchInvoicesOpts,
@@ -6,95 +7,117 @@ import type {
   UpoResult,
   Invoice,
 } from '@ksefnik/shared'
-import type { KsefClient, KsefClientConfig, KsefSessionState } from './types.js'
+import { applyFaXml } from '../fa/index.js'
+import { SessionManager } from './session.js'
+import type { KsefClient, KsefClientConfig, KsefRawInvoice, KsefSessionState } from './types.js'
 
 export class KsefAdapterImpl implements KsefAdapter {
-  private session: KsefSessionState | null = null
+  private readonly sessions: SessionManager
 
   constructor(
     private readonly client: KsefClient,
     private readonly config: KsefClientConfig,
-  ) {}
+  ) {
+    this.sessions = new SessionManager(client, config)
+  }
 
   async initSession(): Promise<void> {
-    this.session = await this.client.initSession(this.config)
+    await this.sessions.ensure()
   }
 
   async closeSession(): Promise<void> {
-    if (this.session) {
-      await this.client.terminateSession(this.session.token)
-      this.session = null
-    }
+    await this.sessions.close()
   }
 
   getSession(): KsefSessionState | null {
-    return this.session
+    return this.sessions.current
   }
 
-  private async ensureSession(): Promise<KsefSessionState> {
-    if (!this.session) {
-      await this.initSession()
+  /**
+   * Runs a call that is safe to repeat. A 401 means KSeF dropped the session
+   * (expired or revoked), so the call authenticates again and retries once.
+   */
+  private async withSession<T>(call: (token: string) => Promise<T>): Promise<T> {
+    const session = await this.sessions.ensure()
+    try {
+      return await call(session.token)
+    } catch (error) {
+      if (!(error instanceof KsefApiError) || error.statusCode !== 401) throw error
+      this.sessions.invalidate(session)
+      const renewed = await this.sessions.ensure()
+      return call(renewed.token)
     }
-    if (!this.session) {
-      throw new Error('KSeF session init returned no session state')
-    }
-    return this.session
   }
 
   async fetchInvoices(opts: FetchInvoicesOpts): Promise<Invoice[]> {
-    const session = await this.ensureSession()
-    const subjectType = opts.subjectType ?? 'Subject2'
-    const result = await this.client.fetchInvoices({
-      token: session.token,
-      dateFrom: opts.from,
-      dateTo: opts.to,
-      subjectNip: opts.nip,
-      subjectType,
-      pageSize: opts.pageSize,
-      pageOffset: opts.pageOffset,
-      includeXml: opts.includeXml,
-    })
+    const result = await this.withSession((token) =>
+      this.client.fetchInvoices({
+        token,
+        dateFrom: opts.from,
+        dateTo: opts.to,
+        counterpartyNip: opts.nip,
+        subjectType: opts.subjectType ?? 'Subject2',
+        dateType: opts.dateType,
+        includeXml: opts.includeXml,
+      }),
+    )
+    const createdAt = new Date().toISOString()
+    return result.invoices.map((raw) => toInvoice(raw, createdAt))
+  }
 
-    return result.invoices.map((raw) => ({
-      id: crypto.randomUUID(),
-      invoiceNumber: raw.invoiceNumber,
-      sellerNIP: raw.subjectNip,
-      buyerNIP: raw.buyerNip,
-      grossAmount: raw.grossAmountGrosze ?? 0,
-      currency: 'PLN' as const,
-      issueDate: raw.invoicingDate,
-      ksefReference: raw.ksefReferenceNumber,
-      sellerName: raw.subjectName,
-      buyerName: raw.buyerName,
-      rawXml: raw.xml,
-      createdAt: new Date().toISOString(),
-    }))
+  async fetchInvoiceXml(ksefReference: string): Promise<string> {
+    return this.withSession((token) =>
+      this.client.fetchInvoiceXml({ token, ksefNumber: ksefReference }),
+    )
   }
 
   async sendInvoice(input: SendInvoiceInput): Promise<SendInvoiceResult> {
-    const session = await this.ensureSession()
+    if (input.nip !== this.config.nip) {
+      throw new KsefApiError(
+        `Invoice for NIP ${input.nip} cannot be sent with credentials of NIP ${this.config.nip}`,
+      )
+    }
+    // Not repeated on 401: the document may already have reached KSeF.
+    const session = await this.sessions.ensure()
     const result = await this.client.sendInvoice({
       token: session.token,
       xml: input.xml,
+      beforeUpload: input.beforeUpload,
     })
-
     return {
       ksefReference: result.ksefReferenceNumber,
       timestamp: result.timestamp,
+      sessionReference: result.sessionReference,
+      invoiceReference: result.invoiceReference,
     }
   }
 
-  async getUpo(ksefReference: string): Promise<UpoResult> {
-    const session = await this.ensureSession()
-    const result = await this.client.getUpo({
-      token: session.token,
-      ksefReferenceNumber: ksefReference,
-    })
-
-    return {
-      ksefReference,
-      upoXml: result.xml,
-      status: result.status,
-    }
+  async getUpo(ksefReference: string, sessionReference: string): Promise<UpoResult> {
+    const result = await this.withSession((token) =>
+      this.client.getUpo({ token, ksefReferenceNumber: ksefReference, sessionReference }),
+    )
+    return { ksefReference, upoXml: result.xml, status: result.status }
   }
+}
+
+function toInvoice(raw: KsefRawInvoice, createdAt: string): Invoice {
+  const invoice: Invoice = {
+    id: invoiceIdFromKsefNumber(raw.ksefReferenceNumber),
+    invoiceNumber: raw.invoiceNumber,
+    sellerNIP: raw.sellerNip,
+    buyerNIP: raw.buyerNip,
+    grossAmount: raw.grossAmount,
+    netAmount: raw.netAmount,
+    // KSeF metadata carries VAT in PLN, which is not this field for other currencies.
+    vatAmount: raw.currency === 'PLN' ? raw.vatAmountPln : undefined,
+    currency: raw.currency,
+    issueDate: raw.issueDate,
+    ksefReference: raw.ksefReferenceNumber,
+    ksefAcceptedAt: raw.acceptedAt,
+    invoiceType: raw.invoiceType,
+    sellerName: raw.sellerName,
+    buyerName: raw.buyerName,
+    createdAt,
+  }
+  return raw.xml ? applyFaXml(invoice, raw.xml) : invoice
 }

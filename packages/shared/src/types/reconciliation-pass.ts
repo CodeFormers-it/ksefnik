@@ -4,6 +4,8 @@ export interface MatchingContext {
   invoices: Invoice[]
   transactions: BankTransaction[]
   alreadyMatched: Match[]
+  /** NIP of the company whose books are reconciled; decides sales vs. cost. */
+  ownNip?: string
 }
 
 export interface MatchResult {

@@ -1,7 +1,7 @@
 {
   "name": "@ksefnik/http",
   "version": "0.4.0",
-  "description": "KSeF HTTP adapter — authentication, challenge, sessions, invoice fetch (Polish e-Invoice API v2)",
+  "description": "KSeF 2.0 API client for Node.js: token and certificate login, invoice download with XML, sending and UPO",
   "license": "MIT",
   "author": "CodeFormers",
   "homepage": "https://ksefnik.pl",
@@ -18,7 +18,6 @@
     "ksef-http",
     "ksef-sdk",
     "ksef-2",
-    "ksef-node",
     "e-invoice",
     "einvoice",
     "e-faktura",
@@ -40,9 +39,14 @@
     "fa2",
     "fa3",
     "xml",
-    "fintech"
+    "fintech",
+    "xades",
+    "upo"
   ],
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
@@ -66,19 +70,20 @@
     "dev": "tsc --build --watch",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "smoke": "node --env-file=../../.env scripts/smoke-test.mjs",
+    "e2e:test-env": "node scripts/e2e-test-env.mjs",
     "generate": "openapi-typescript https://api.ksef.mf.gov.pl/docs/v2/openapi.json -o src/generated/ksef-api.ts --alphabetize --export-type"
   },
   "dependencies": {
-    "@ksefnik/shared": "workspace:^",
     "@ksefnik/core": "workspace:^",
-    "fast-xml-parser": "^4.5.0"
+    "@ksefnik/shared": "workspace:^",
+    "fflate": "^0.8.4",
+    "xml-crypto": "^6.4.0"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "typescript": "^5.7",
-    "vitest": "^3.2",
-    "msw": "^2.7.0",
-    "openapi-typescript": "^7.4.4"
+    "@types/node": "^22.20.8",
+    "msw": "^2.15.0",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
   }
 }

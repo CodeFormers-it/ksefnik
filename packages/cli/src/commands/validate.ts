@@ -1,40 +1,22 @@
-import type { Command } from 'commander'
 import { readFileSync } from 'node:fs'
-import { createKsefnik } from '@ksefnik/core'
-import type { Invoice } from '@ksefnik/shared'
-import { resolveConfig, type CliGlobalOpts } from '../utils/config.js'
-import { output } from '../utils/output.js'
+import type { Command } from 'commander'
+import { allRules, invoiceFromFaXml, validateInvoice } from '@ksefnik/core'
+import { printLine } from '../utils/output.js'
 
 export function registerValidateCommand(program: Command): void {
   program
-    .command('validate <file>')
-    .description('Validate invoice JSON file')
-    .option('--format <format>', 'Output format: json|table', 'json')
-    .action(async (file: string, opts: { format: string }) => {
-      const globalOpts = program.opts<CliGlobalOpts>()
-      const config = resolveConfig(globalOpts)
-      const ksef = createKsefnik({ config })
-
-      const content = readFileSync(file, 'utf-8')
-      const invoices: Invoice[] = JSON.parse(content)
-      const arr = Array.isArray(invoices) ? invoices : [invoices]
-
-      const reports = ksef.validation.validate(arr)
-
-      for (const report of reports) {
-        const errors = report.results.filter((r) => !r.valid)
-        if (errors.length === 0) {
-          console.log(`✓ ${report.invoice.invoiceNumber}: valid`)
-        } else {
-          console.log(`✗ ${report.invoice.invoiceNumber}: ${errors.length} error(s)`)
-          for (const err of errors) {
-            console.log(`  - [${err.rule}] ${err.field ?? ''}: ${err.message ?? 'invalid'}`)
-          }
+    .command('validate')
+    .description('Check FA(2)/FA(3) invoice XML files against business rules')
+    .argument('<files...>')
+    .action((files: string[]) => {
+      for (const file of files) {
+        const invoice = invoiceFromFaXml(readFileSync(file, 'utf8'))
+        const { valid, results } = validateInvoice(invoice, allRules, { now: new Date() })
+        printLine(`${valid ? 'ok     ' : 'invalid'}  ${invoice.invoiceNumber}  ${file}`)
+        for (const result of results.filter((r) => !r.valid)) {
+          printLine(`  ${result.rule}: ${result.message ?? 'failed'}`)
         }
-      }
-
-      if (opts.format === 'json') {
-        output(reports)
+        if (!valid) process.exitCode = 1
       }
     })
 }

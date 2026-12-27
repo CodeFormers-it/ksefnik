@@ -1,28 +1,22 @@
-import type { Invoice, BankTransaction, Match, MatchingContext } from '@ksefnik/shared'
+import type { BankTransaction, Invoice, Match } from '@ksefnik/shared'
 
-export function createMatchingContext(
-  invoices: Invoice[],
-  transactions: BankTransaction[],
-  alreadyMatched: Match[] = [],
-): MatchingContext {
-  return { invoices, transactions, alreadyMatched }
+export function transactionIdsOf(
+  match: Pick<Match, 'transactionId' | 'transactionIds'>,
+): readonly string[] {
+  return match.transactionIds && match.transactionIds.length > 0
+    ? match.transactionIds
+    : [match.transactionId]
 }
 
 export function getUnmatchedInvoices(invoices: Invoice[], matched: Match[]): Invoice[] {
-  const matchedIds = new Set(matched.map((m) => m.invoiceId))
-  return invoices.filter((i) => !matchedIds.has(i.id))
+  const matchedIds = new Set(matched.map((match) => match.invoiceId))
+  return invoices.filter((invoice) => !matchedIds.has(invoice.id))
 }
 
 export function getUnmatchedTransactions(
   transactions: BankTransaction[],
   matched: Match[],
 ): BankTransaction[] {
-  const matchedIds = new Set<string>()
-  for (const m of matched) {
-    matchedIds.add(m.transactionId)
-    if (m.transactionIds) {
-      for (const id of m.transactionIds) matchedIds.add(id)
-    }
-  }
-  return transactions.filter((t) => !matchedIds.has(t.id))
+  const matchedIds = new Set(matched.flatMap(transactionIdsOf))
+  return transactions.filter((tx) => !matchedIds.has(tx.id))
 }

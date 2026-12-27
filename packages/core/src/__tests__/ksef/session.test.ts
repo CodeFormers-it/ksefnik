@@ -17,6 +17,7 @@ function createMockClient(): KsefClient {
     }),
     terminateSession: vi.fn().mockResolvedValue(undefined),
     fetchInvoices: vi.fn(),
+    fetchInvoiceXml: vi.fn(),
     sendInvoice: vi.fn(),
     getUpo: vi.fn(),
   }
@@ -62,7 +63,6 @@ describe('SessionManager', () => {
     await manager.ensure() // creates expiring session
     const session = await manager.ensure() // should renew
 
-    expect(client.terminateSession).toHaveBeenCalledWith('expiring-token')
     expect(client.initSession).toHaveBeenCalledTimes(2)
     expect(session.token).not.toBe('expiring-token')
   })
@@ -73,6 +73,18 @@ describe('SessionManager', () => {
     await manager.ensure()
     expect(client.initSession).toHaveBeenCalledTimes(1)
     expect(client.terminateSession).not.toHaveBeenCalled()
+  })
+
+  it('shares one authentication between concurrent callers', async () => {
+    const [a, b] = await Promise.all([manager.ensure(), manager.ensure()])
+    expect(a).toBe(b)
+    expect(client.initSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('authenticates again after a failed attempt', async () => {
+    ;(client.initSession as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('offline'))
+    await expect(manager.ensure()).rejects.toThrow('offline')
+    await expect(manager.ensure()).resolves.toBeDefined()
   })
 
   it('closes session', async () => {

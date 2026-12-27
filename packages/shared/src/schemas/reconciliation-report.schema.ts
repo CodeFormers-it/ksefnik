@@ -14,12 +14,12 @@ const SummarySchema = z.object({
 })
 
 export const ReconciliationReportSchema = z.object({
-  id: z.string().uuid(),
+  id: z.uuid(),
   matched: z.array(MatchSchema),
   unmatchedInvoices: z.array(InvoiceSchema),
   unmatchedTransactions: z.array(BankTransactionSchema),
   summary: SummarySchema,
-  runAt: z.string().datetime(),
+  runAt: z.iso.datetime(),
   durationMs: z.number().int().nonnegative(),
 })
 

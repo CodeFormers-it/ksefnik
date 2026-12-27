@@ -33,14 +33,16 @@ describe('MockKsefAdapter', () => {
 
   it('gets UPO with confirmed status', async () => {
     const adapter = new MockKsefAdapter(new InvoiceStore())
-    const result = await adapter.getUpo('KSEF-REF-001')
+    const result = await adapter.getUpo('KSEF-REF-001', 'SESSION-1')
     expect(result.status).toBe('confirmed')
     expect(result.ksefReference).toBe('KSEF-REF-001')
   })
 
   it('applies scenario hooks', async () => {
     const adapter = new MockKsefAdapter(new InvoiceStore(), {
-      beforeSend: async () => { throw new Error('Simulated error') },
+      beforeSend: async () => {
+        throw new Error('Simulated error')
+      },
     })
     await expect(adapter.sendInvoice({ xml: '', nip: '' })).rejects.toThrow('Simulated error')
   })

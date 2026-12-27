@@ -72,15 +72,20 @@ describe('InvoiceSchema', () => {
     expect(result.success).toBe(true)
   })
 
-  it('rejects negative grossAmount', () => {
+  it('accepts a correction with a negative amount in a foreign currency', () => {
     const result = InvoiceSchema.safeParse({
       ...validInvoice,
       grossAmount: -100,
+      currency: 'EUR',
     })
-    expect(result.success).toBe(false)
+    expect(result.success).toBe(true)
   })
 
-  it('accepts zero grossAmount (e.g. correction invoices)', () => {
+  it('rejects a currency that is not an ISO code', () => {
+    expect(InvoiceSchema.safeParse({ ...validInvoice, currency: 'zł' }).success).toBe(false)
+  })
+
+  it('accepts zero grossAmount', () => {
     const result = InvoiceSchema.safeParse({
       ...validInvoice,
       grossAmount: 0,

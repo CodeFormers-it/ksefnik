@@ -1,42 +1,61 @@
+import { mkdirSync } from 'node:fs'
+import { FileAccess, saveDocuments } from '@ksefnik/mcp'
+import { Option } from 'commander'
 import type { Command } from 'commander'
-import { createKsefnik } from '@ksefnik/core'
-import { KsefAuthError } from '@ksefnik/http'
-import { resolveAdapter, resolveConfig, type CliGlobalOpts } from '../utils/config.js'
-import { output } from '../utils/output.js'
+import { formatOption, formatTable, invoiceRow, printJson, printLine } from '../utils/output.js'
+import type { Format } from '../utils/output.js'
+import { withKsefnik } from '../utils/runtime.js'
+
+interface FetchOpts {
+  from: string
+  to: string
+  subject: 'cost' | 'sales'
+  saveDir?: string
+  pdf?: boolean
+  format: Format
+}
 
 export function registerFetchCommand(program: Command): void {
   program
     .command('fetch')
-    .description('Fetch invoices from KSeF')
-    .requiredOption('--from <date>', 'Start date (YYYY-MM-DD)')
-    .requiredOption('--to <date>', 'End date (YYYY-MM-DD)')
-    .option('--format <format>', 'Output format: json|table', 'json')
-    .action(async (opts: { from: string; to: string; format: string }) => {
-      const globalOpts = program.opts<CliGlobalOpts>()
-      const config = resolveConfig(globalOpts)
-      const adapter = resolveAdapter(globalOpts, config)
-      const ksef = createKsefnik({ config, adapter })
-
-      try {
+    .description('Fetch invoices from KSeF, with --save-dir also their XML')
+    .requiredOption('--from <date>', 'First day (YYYY-MM-DD)')
+    .requiredOption('--to <date>', 'Last day (YYYY-MM-DD)')
+    .addOption(
+      new Option('--subject <side>', 'cost = received, sales = issued')
+        .choices(['cost', 'sales'])
+        .default('cost'),
+    )
+    .option('--save-dir <dir>', 'Write the XML files to this directory')
+    .option('--pdf', 'Also write PDF files, needs --save-dir')
+    .addOption(formatOption())
+    .action((opts: FetchOpts) => {
+      if (opts.pdf && !opts.saveDir) throw new Error('--pdf needs --save-dir')
+      return withKsefnik(program, async (ksef, { environment }) => {
         const invoices = await ksef.invoices.fetch({
           from: opts.from,
           to: opts.to,
-          nip: config.nip || undefined,
+          subjectType: opts.subject === 'sales' ? 'Subject1' : 'Subject2',
+          includeXml: opts.saveDir !== undefined,
         })
-        output(invoices, opts.format as 'json' | 'table')
-      } catch (error) {
-        if (error instanceof KsefAuthError) {
-          const status = error.statusCode ?? '?'
-          throw new Error(
-            `KSeF authentication failed (status ${status}): ${error.message}. ` +
-              'Verify --token / KSEFNIK_TOKEN and that the token is valid for this environment.',
-          )
+        if (opts.format === 'json') {
+          printJson(invoices.map(({ rawXml: _xml, ...invoice }) => invoice))
+        } else {
+          printLine(formatTable(invoices.map(invoiceRow)))
+          printLine(`\n${invoices.length} invoices`)
         }
-        throw error
-      } finally {
-        if (adapter.closeSession) {
-          await adapter.closeSession()
-        }
-      }
+        if (!opts.saveDir) return
+
+        mkdirSync(opts.saveDir, { recursive: true })
+        const saved = await saveDocuments(new FileAccess([opts.saveDir]), environment, invoices, {
+          dir: opts.saveDir,
+          pdf: opts.pdf ?? false,
+        })
+        process.stderr.write(
+          `${saved.directory}: ${saved.xmlWritten} new XML, ${saved.pdfWritten} new PDF, ` +
+            `${saved.xmlAlreadyThere} XML already there\n`,
+        )
+        if (saved.pdfErrors) throw new Error(`PDF failed for:\n${saved.pdfErrors.join('\n')}`)
+      })
     })
 }

@@ -1,7 +1,7 @@
 {
   "name": "@ksefnik/shared",
   "version": "0.4.0",
-  "description": "Shared Zod schemas and types for the Ksefnik SDK (Polish KSeF e-Invoice reconciliation)",
+  "description": "Shared types, Zod schemas and KSeF, NIP and bank account number checks for Ksefnik (Polish e-invoices)",
   "license": "MIT",
   "author": "CodeFormers",
   "homepage": "https://ksefnik.pl",
@@ -32,9 +32,15 @@
     "zod",
     "schemas",
     "types",
-    "validation"
+    "validation",
+    "nip",
+    "nrb",
+    "ksef-number"
   ],
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
@@ -59,10 +65,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "zod": "^3.24"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22",
-    "typescript": "^5.7"
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
   }
 }
