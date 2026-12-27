@@ -1,6 +1,6 @@
 {
   "name": "@ksefnik/shared",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Shared types, Zod schemas and KSeF, NIP and bank account number checks for Ksefnik (Polish e-invoices)",
   "license": "MIT",
   "author": "CodeFormers",
