@@ -1,6 +1,6 @@
 {
   "name": "@ksefnik/mcp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "MCP server for Polish e-invoices (KSeF) and bank statements: month closing report, payment files, sending only with the approval of the owner",
   "license": "MIT",
   "author": "CodeFormers",
